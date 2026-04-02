@@ -1,0 +1,54 @@
+# Dependências
+node_modules/
+
+# Build e caches TypeScript
+dist/
+build/
+*.tsbuildinfo
+
+# Variáveis de ambiente (mantenha .env.example versionado se existir)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Testes e cobertura
+coverage/
+.nyc_output/
+
+# Vite / ferramentas front-end
+.vite/
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# IDEs e editores
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Prisma (gerados localmente; migrations continuam versionadas)
+backend/prisma/*.db
+backend/prisma/*.db-journal
+
+# Certificados e chaves locais
+*.pem
+*.key
+
+# Temporários
+.cache/
+tmp/
+temp/

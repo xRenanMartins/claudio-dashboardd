@@ -1,0 +1,1142 @@
+import { useState, useMemo, useEffect, useRef } from "react";
+
+const C = {
+  navy:"#0D1B2A", navy2:"#1B2E45", blue:"#1565C0", blueLt:"#E3F2FD",
+  green:"#2E7D32", greenLt:"#E8F5E9", amber:"#E65100", amberLt:"#FFF3E0",
+  red:"#C62828", redLt:"#FFEBEE", purple:"#6A1B9A", purpleLt:"#F3E5F5",
+  teal:"#00838F", tealLt:"#E0F7FA", gray:"#546E7A", grayLt:"#ECEFF1",
+  surf:"#F0F4F8", border:"#DDE3EE", card:"#fff",
+  text:"#1A2E45", text2:"#546E7A", text3:"#90A4AE",
+};
+
+const uid  = () => Math.random().toString(36).slice(2,9);
+const fmtR = v => new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(+v||0);
+const fmtD = s => { if(!s) return "—"; const[y,m,d]=s.split("-"); return`${d}/${m}/${y}`; };
+const hoje = () => new Date().toISOString().slice(0,10);
+const addDays=(s,n)=>{const d=new Date(s+"T12:00:00");d.setDate(d.getDate()+n);return d.toISOString().slice(0,10);};
+const diffDays=(a,b)=>Math.round((new Date(b)-new Date(a))/86400000);
+const fmtBytes=b=>b>1048576?`${(b/1048576).toFixed(1)} MB`:b>1024?`${(b/1024).toFixed(0)} KB`:`${b} B`;
+
+// ── SEEDS ──────────────────────────────────────────────────
+const CLIENTES_SEED=[
+  {id:"cl1",nome:"Carlos Souza",cpf:"123.456.789-00",tel:"(11) 99999-1111",email:"carlos@email.com",cidade:"São Paulo",uf:"SP",obs:""},
+  {id:"cl2",nome:"Fernanda Costa",cpf:"987.654.321-00",tel:"(11) 88888-2222",email:"fernanda@email.com",cidade:"Campinas",uf:"SP",obs:""},
+  {id:"cl3",nome:"Roberto Alves",cpf:"111.222.333-44",tel:"(11) 77777-3333",email:"roberto@email.com",cidade:"Santo André",uf:"SP",obs:""},
+];
+const FUNC_SEED=[
+  {id:"fn1",nome:"João Mestre",cargo:"Mestre de Obras",tel:"(11) 91111-0001",equipe:"Estrutura",status:"Ativo"},
+  {id:"fn2",nome:"Ana Lima",cargo:"Engenheira Civil",tel:"(11) 92222-0002",equipe:"Gestão",status:"Ativo"},
+  {id:"fn3",nome:"Pedro Santos",cargo:"Eletricista",tel:"(11) 93333-0003",equipe:"Elétrica",status:"Ativo"},
+];
+const FORN_SEED=[
+  {id:"f1",nome:"Concretex SP",contato:"João Silva",tel:"(11)3333-1111",email:"",cnpj:"",cat:"Concreto",cidade:"SP",uf:"SP",obs:""},
+  {id:"f2",nome:"AçoMax",contato:"Maria Souza",tel:"(11)4444-2222",email:"",cnpj:"",cat:"Aço",cidade:"SP",uf:"SP",obs:""},
+  {id:"f3",nome:"Cerâmica Norte",contato:"Pedro Costa",tel:"(11)2222-3333",email:"",cnpj:"",cat:"Alvenaria",cidade:"SP",uf:"SP",obs:""},
+];
+const OBRAS_SEED=[
+  {id:"o1",clienteId:"cl1",nome:"Residência Família Souza",endereco:"Rua das Flores, 10",cidade:"São Paulo",uf:"SP",valorVenda:180000,financCaixa:150000,entrada:30000,lote:48000,contratoNum:"CEF-2024-001",contratoBanco:"Caixa Econômica Federal",contratoAgente:"Ag. 0123",contratoData:"2024-01-05",dataInicio:"2024-01-10",dataPrevFim:"2024-12-10",status:"Em andamento",formasEntrada:[{tipo:"À vista",valor:10000},{tipo:"FGTS",valor:12000}],vistorias:[{id:"v1",nome:"Lote",pct:32,valorLib:48000,dataLib:"2024-01-20",recebido:true},{id:"v2",nome:"Fundação",pct:15,valorLib:22500,dataLib:"2024-03-15",recebido:true},{id:"v3",nome:"Alvenaria",pct:15,valorLib:22500,dataLib:addDays(hoje(),10),recebido:false}],notas:[{id:"n1",data:"2024-01-10",autor:"Ana Lima",texto:"Início das obras."}]},
+  {id:"o2",clienteId:"cl2",nome:"Casa Térrea – Fernanda Costa",endereco:"Av. Brasil, 500",cidade:"Campinas",uf:"SP",valorVenda:220000,financCaixa:190000,entrada:30000,lote:55000,contratoNum:"CEF-2024-002",contratoBanco:"Caixa Econômica Federal",contratoAgente:"Ag. 0456",contratoData:"2024-02-01",dataInicio:"2024-02-01",dataPrevFim:"2025-01-31",status:"Em andamento",formasEntrada:[{tipo:"Parcelado direto",valor:20000,parcelas:6}],vistorias:[{id:"v1",nome:"Lote",pct:29,valorLib:55000,dataLib:"2024-02-10",recebido:true},{id:"v2",nome:"Estrutura",pct:20,valorLib:38000,dataLib:addDays(hoje(),25),recebido:false}],notas:[]},
+];
+const ETAPAS_SEED=[
+  {id:"ec1",obraId:"o1",nome:"Fundação",resp:"fn1",pctReal:100,dtPrevIni:"2024-01-10",dtPrevFim:"2024-03-14",dtRealIni:"2024-01-10",dtRealFim:"2024-03-16",depId:"",status:"Concluída",obs:""},
+  {id:"ec2",obraId:"o1",nome:"Estrutura",resp:"fn2",pctReal:100,dtPrevIni:"2024-03-15",dtPrevFim:"2024-06-09",dtRealIni:"2024-03-17",dtRealFim:"2024-06-10",depId:"ec1",status:"Concluída",obs:""},
+  {id:"ec3",obraId:"o1",nome:"Alvenaria",resp:"fn1",pctReal:65,dtPrevIni:"2024-06-10",dtPrevFim:"2024-08-30",dtRealIni:"2024-06-11",dtRealFim:"",depId:"ec2",status:"Em andamento",obs:""},
+];
+const COMPRAS_SEED=[
+  {id:"cp1",data:"2024-02-05",obraId:"o1",etapaCronId:"ec1",fornId:"f1",cat:"Concreto",desc:"Concreto usinado fck25",qtd:96,und:"m³",vunit:400,total:38400,forma:"PIX",nf:"NF 1234",obs:"",pago:true},
+  {id:"cp2",data:"2024-04-12",obraId:"o1",etapaCronId:"ec3",fornId:"f3",cat:"Alvenaria",desc:"Tijolos 8 furos",qtd:15000,und:"un",vunit:0.75,total:11250,forma:"PIX",nf:"",obs:"",pago:true},
+];
+const LANC_SEED=[
+  {id:"lc1",data:"2024-06-01",tipo:"receita",cat:"Liberação Caixa",desc:"Vistoria Estrutura",valor:27000,obraId:"o1",status:"recebido"},
+  {id:"lc2",data:"2024-06-03",tipo:"despesa",cat:"Material",desc:"Concreto – NF 1234",valor:8400,obraId:"o1",status:"pago"},
+  {id:"lc3",data:addDays(hoje(),5),tipo:"receita",cat:"Liberação Caixa",desc:"Vistoria Alvenaria",valor:22500,obraId:"o1",status:"previsto"},
+  {id:"lc4",data:addDays(hoje(),25),tipo:"receita",cat:"Liberação Caixa",desc:"Vistoria Estrutura – Fernanda",valor:38000,obraId:"o2",status:"previsto"},
+];
+
+// Pastas padrão por cliente
+const PASTAS_DEFAULT = [
+  {icone:"🪪",nome:"Documentos Pessoais",cor:"#1565C0"},
+  {icone:"🏦",nome:"Planilhas do Banco",cor:"#2E7D32"},
+  {icone:"📜",nome:"Certidões",cor:"#E65100"},
+  {icone:"🏗️",nome:"Documentos da Obra",cor:"#6A1B9A"},
+  {icone:"📁",nome:"Outros",cor:"#546E7A"},
+];
+
+const CATS_MAT=["Concreto","Aço / Ferragem","Alvenaria","Cobertura","Elétrico","Hidráulico","Revestimento","Mão de Obra","Administrativo","Outros"];
+const CATS_REC=["Liberação Caixa","Entrada Cliente","FGTS","Permuta","Outros"];
+const CATS_DES=["Material","Mão de Obra","Administrativo","Equipamento","Transporte","Impostos","Outros"];
+const FORMAS_PAG=["PIX","Boleto","TED/DOC","Cheque","Dinheiro","Cartão","A prazo"];
+const STATUS_OBRA=["Em andamento","Concluída","Paralisada","Planejamento"];
+const STATUS_ETAPA=["Não iniciada","Em andamento","Concluída","Pausada","Cancelada"];
+
+// ── Storage ─────────────────────────────────────────────────
+function useStored(key,fallback){
+  const [data,setData]=useState(fallback);
+  useEffect(()=>{(async()=>{try{const r=await window.storage.get(key);if(r?.value)setData(JSON.parse(r.value));}catch(_){}})();},[key]);
+  const save=async(val)=>{const next=typeof val==="function"?val(data):val;setData(next);try{await window.storage.set(key,JSON.stringify(next));}catch(_){}return next;};
+  return[data,save];
+}
+
+// ── UI Base ─────────────────────────────────────────────────
+const inp={border:`1.5px solid ${C.border}`,borderRadius:7,padding:"8px 11px",fontSize:13,fontFamily:"inherit",color:C.text,outline:"none",width:"100%",background:"#fff",boxSizing:"border-box"};
+
+function Btn({children,onClick,variant="primary",sm,full,disabled}){
+  const s={primary:{background:C.blue,color:"#fff",border:"none"},success:{background:C.green,color:"#fff",border:"none"},secondary:{background:C.surf,color:C.text,border:`1.5px solid ${C.border}`},danger:{background:C.redLt,color:C.red,border:`1.5px solid #FFCDD2`},ghost:{background:"none",color:C.blue,border:`1.5px solid ${C.blueLt}`},amber:{background:C.amberLt,color:C.amber,border:`1.5px solid #FFCCBC`}}[variant]||{};
+  return <button onClick={onClick} disabled={disabled} style={{...s,borderRadius:7,padding:sm?"4px 10px":"7px 16px",fontSize:sm?11.5:13,fontWeight:700,cursor:disabled?"not-allowed":"pointer",fontFamily:"inherit",display:"inline-flex",alignItems:"center",gap:5,width:full?"100%":undefined,justifyContent:full?"center":undefined,opacity:disabled?.5:1}}>{children}</button>;
+}
+function Badge({label,cor}){
+  const map={recebido:{bg:C.greenLt,txt:C.green},pago:{bg:C.greenLt,txt:C.green},previsto:{bg:C.blueLt,txt:C.blue},cancelado:{bg:C.grayLt,txt:C.gray},receita:{bg:C.greenLt,txt:C.green},despesa:{bg:C.redLt,txt:C.red},"Em andamento":{bg:C.blueLt,txt:C.blue},"Concluída":{bg:C.greenLt,txt:C.green},"Não iniciada":{bg:C.grayLt,txt:C.gray},Pausada:{bg:C.amberLt,txt:C.amber},Paralisada:{bg:C.redLt,txt:C.red},Planejamento:{bg:C.purpleLt,txt:C.purple}};
+  const c=map[cor]||map[label]||{bg:C.grayLt,txt:C.gray};
+  return <span style={{background:c.bg,color:c.txt,padding:"3px 10px",borderRadius:99,fontSize:11,fontWeight:700,whiteSpace:"nowrap"}}>{label}</span>;
+}
+function Kpi({label,value,sub,cor=C.blue,icon}){
+  return(
+    <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,padding:"14px 16px",boxShadow:"0 2px 8px rgba(13,27,42,.07)"}}>
+      <div style={{display:"flex",justifyContent:"space-between"}}><div style={{fontSize:10,fontWeight:700,color:C.text3,textTransform:"uppercase",letterSpacing:.5}}>{label}</div>{icon&&<span style={{fontSize:18}}>{icon}</span>}</div>
+      <div style={{fontSize:20,fontWeight:700,color:cor,margin:"6px 0 3px"}}>{value}</div>
+      {sub&&<div style={{fontSize:11,color:C.text2}}>{sub}</div>}
+    </div>
+  );
+}
+function Bar({pct,cor=C.blue,h=8}){
+  return <div style={{background:C.grayLt,borderRadius:99,height:h,overflow:"hidden"}}><div style={{width:`${Math.min(100,Math.max(0,+pct||0))}%`,height:"100%",background:cor,borderRadius:99,transition:"width .4s"}}/></div>;
+}
+function Modal({open,onClose,title,children,footer,wide,xl}){
+  if(!open) return null;
+  return(
+    <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(13,27,42,.55)",zIndex:9999,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+      <div onClick={e=>e.stopPropagation()} style={{background:"#fff",borderRadius:14,width:"100%",maxWidth:xl?960:wide?720:520,maxHeight:"93vh",overflowY:"auto",boxShadow:"0 16px 56px rgba(13,27,42,.25)"}}>
+        <div style={{padding:"16px 22px",borderBottom:`1px solid ${C.border}`,display:"flex",justifyContent:"space-between",alignItems:"center",position:"sticky",top:0,background:"#fff",zIndex:1}}>
+          <h3 style={{fontSize:16,fontWeight:700,margin:0}}>{title}</h3>
+          <button onClick={onClose} style={{background:"none",border:"none",fontSize:24,cursor:"pointer",color:C.text3,lineHeight:1}}>×</button>
+        </div>
+        <div style={{padding:"18px 22px"}}>{children}</div>
+        {footer&&<div style={{padding:"14px 22px",borderTop:`1px solid ${C.border}`,display:"flex",gap:8,justifyContent:"flex-end",position:"sticky",bottom:0,background:"#fff"}}>{footer}</div>}
+      </div>
+    </div>
+  );
+}
+function Tbl({cols,rows,empty}){
+  return(
+    <div style={{overflowX:"auto"}}>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:12.5}}>
+        <thead><tr>{cols.map((c,i)=><th key={i} style={{background:C.surf,color:C.text2,fontSize:10.5,fontWeight:700,textTransform:"uppercase",letterSpacing:.3,padding:"9px 12px",textAlign:"left",borderBottom:`2px solid ${C.border}`,whiteSpace:"nowrap"}}>{c}</th>)}</tr></thead>
+        <tbody>
+          {rows.length===0?<tr><td colSpan={cols.length} style={{textAlign:"center",color:C.text3,padding:36,fontSize:13}}>{empty||"Nenhum registro."}</td></tr>
+          :rows.map((r,i)=>(
+            <tr key={i} style={{borderBottom:`1px solid ${C.border}`}} onMouseEnter={e=>e.currentTarget.style.background="#F5F9FF"} onMouseLeave={e=>e.currentTarget.style.background=""}>
+              {r.map((c,j)=><td key={j} style={{padding:"8px 12px",verticalAlign:"middle"}}>{c}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+function G({cols=2,gap=12,children}){return <div style={{display:"grid",gridTemplateColumns:`repeat(${cols},1fr)`,gap,marginBottom:8}}>{children}</div>;}
+function Field({label,span,children}){return <div style={{gridColumn:span?`span ${span}`:undefined,display:"flex",flexDirection:"column",gap:4}}><label style={{fontSize:11.5,fontWeight:600,color:C.text2}}>{label}</label>{children}</div>;}
+function Inp({label,span,...p}){return <Field label={label} span={span}><input style={inp} {...p}/></Field>;}
+function Sel({label,span,options,blank,...p}){return <Field label={label} span={span}><select style={inp} {...p}>{blank&&<option value="">{blank}</option>}{options.map(o=>typeof o==="string"?<option key={o} value={o}>{o}</option>:<option key={o.id||o.value} value={o.id||o.value}>{o.nome||o.label}</option>)}</select></Field>;}
+function Textarea({label,span,...p}){return <Field label={label} span={span}><textarea style={{...inp,resize:"vertical",minHeight:70}} {...p}/></Field>;}
+function SecTit({icon,children,mt}){return <div style={{fontSize:11,fontWeight:700,color:C.text3,textTransform:"uppercase",letterSpacing:.8,paddingBottom:7,borderBottom:`2px solid ${C.surf}`,marginBottom:12,marginTop:mt||20,display:"flex",alignItems:"center",gap:6}}>{icon&&<span>{icon}</span>}{children}</div>;}
+function Toast({msg,onHide}){
+  useEffect(()=>{const t=setTimeout(onHide,2000);return()=>clearTimeout(t);},[]);
+  return <div style={{position:"fixed",bottom:24,right:24,background:C.navy,color:"#fff",padding:"10px 20px",borderRadius:10,fontSize:13,fontWeight:600,zIndex:99999,boxShadow:"0 4px 20px rgba(0,0,0,.3)"}}>✅ {msg}</div>;
+}
+
+// ── Ícone por extensão ──────────────────────────────────────
+function fileIcon(nome){
+  const ext=(nome||"").split(".").pop().toLowerCase();
+  if(["jpg","jpeg","png","gif","webp"].includes(ext)) return "🖼️";
+  if(ext==="pdf") return "📄";
+  if(["xlsx","xls","csv"].includes(ext)) return "📊";
+  if(["docx","doc"].includes(ext)) return "📝";
+  if(["pptx","ppt"].includes(ext)) return "📽️";
+  if(["zip","rar"].includes(ext)) return "🗜️";
+  return "📎";
+}
+
+// ── Gestão de Documentos ─────────────────────────────────────
+function GestaoDocumentos({clienteId,clienteNome,pastas,setPastas,documentos,setDocumentos,inline=false}){
+  const [pastaSel,setPastaSel]=useState(null);
+  const [mNovaPasta,setMNovaPasta]=useState(false);
+  const [mPreview,setMPreview]=useState(null);
+  const [novaPastaNome,setNovaPastaNome]=useState("");
+  const [novaPastaIcone,setNovaPastaIcone]=useState("📁");
+  const [novaPastaCor,setNovaPastaCor]=useState("#1565C0");
+  const [uploading,setUploading]=useState(false);
+  const fileRef=useRef();
+
+  const pastasCliente=pastas.filter(p=>p.clienteId===clienteId);
+  const docsCliente=documentos.filter(d=>d.clienteId===clienteId);
+  const docsPasta=pastaSel?docsCliente.filter(d=>d.pastaId===pastaSel):docsCliente;
+
+  const criarPastasDefault=async()=>{
+    const novas=PASTAS_DEFAULT.map(p=>({...p,id:uid(),clienteId}));
+    await setPastas(prev=>[...prev,...novas]);
+  };
+
+  const criarPasta=async()=>{
+    if(!novaPastaNome.trim()) return;
+    await setPastas(prev=>[...prev,{id:uid(),clienteId,nome:novaPastaNome,icone:novaPastaIcone,cor:novaPastaCor}]);
+    setNovaPastaNome(""); setMNovaPasta(false);
+  };
+
+  const remPasta=async(id)=>{
+    await setPastas(prev=>prev.filter(p=>p.id!==id));
+    await setDocumentos(prev=>prev.filter(d=>d.pastaId!==id));
+    if(pastaSel===id) setPastaSel(null);
+  };
+
+  const uploadArquivo=async(e)=>{
+    const files=[...e.target.files];
+    if(!files.length) return;
+    setUploading(true);
+    for(const file of files){
+      await new Promise(res=>{
+        const reader=new FileReader();
+        reader.onload=async(ev)=>{
+          const doc={
+            id:uid(),clienteId,pastaId:pastaSel||"",
+            nome:file.name,tipo:file.type,tamanho:file.size,
+            data:hoje(),base64:ev.target.result,
+          };
+          await setDocumentos(prev=>[doc,...prev]);
+          res();
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+    setUploading(false);
+    e.target.value="";
+  };
+
+  const remDoc=async(id)=>await setDocumentos(prev=>prev.filter(d=>d.id!==id));
+
+  const downloadDoc=(doc)=>{
+    const a=document.createElement("a");
+    a.href=doc.base64;
+    a.download=doc.nome;
+    a.click();
+  };
+
+  const ICONES=["📁","🪪","🏦","📜","🏗️","📊","📝","🖼️","📋","🔑","💼","📌"];
+  const CORES=["#1565C0","#2E7D32","#E65100","#6A1B9A","#00838F","#C62828","#546E7A","#F57F17"];
+
+  return(
+    <div>
+      {/* Barra superior */}
+      <div style={{display:"flex",gap:8,marginBottom:14,flexWrap:"wrap",alignItems:"center"}}>
+        <Btn sm onClick={()=>setMNovaPasta(true)}>+ Nova Pasta</Btn>
+        {pastasCliente.length===0&&<Btn sm variant="ghost" onClick={criarPastasDefault}>✨ Criar pastas padrão</Btn>}
+        <div style={{marginLeft:"auto",display:"flex",gap:6}}>
+          <input ref={fileRef} type="file" multiple style={{display:"none"}} onChange={uploadArquivo}/>
+          <Btn sm variant="success" onClick={()=>fileRef.current.click()} disabled={uploading}>
+            {uploading?"⏳ Enviando...":"📎 Anexar arquivo"}
+          </Btn>
+        </div>
+      </div>
+
+      <div style={{display:"grid",gridTemplateColumns:inline?"1fr":"200px 1fr",gap:14}}>
+
+        {/* PAINEL DE PASTAS */}
+        <div>
+          <div style={{fontSize:11,fontWeight:700,color:C.text3,textTransform:"uppercase",letterSpacing:.5,marginBottom:8}}>Pastas</div>
+
+          {/* Todos */}
+          <div onClick={()=>setPastaSel(null)}
+            style={{padding:"9px 12px",borderRadius:9,border:`2px solid ${pastaSel===null?"#1565C0":C.border}`,background:pastaSel===null?C.blueLt:"#fff",cursor:"pointer",marginBottom:6,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+            <span style={{fontWeight:600,fontSize:13,color:pastaSel===null?C.blue:C.text}}>📂 Todos</span>
+            <span style={{background:C.surf,borderRadius:99,padding:"2px 8px",fontSize:11,fontWeight:700,color:C.text3}}>{docsCliente.length}</span>
+          </div>
+
+          {pastasCliente.length===0
+            ?<div style={{textAlign:"center",color:C.text3,fontSize:12,padding:"20px 8px"}}>Nenhuma pasta.<br/>Crie uma acima!</div>
+            :pastasCliente.map(p=>{
+              const qtd=docsCliente.filter(d=>d.pastaId===p.id).length;
+              return(
+                <div key={p.id} onClick={()=>setPastaSel(p.id)}
+                  style={{padding:"9px 12px",borderRadius:9,border:`2px solid ${pastaSel===p.id?p.cor:C.border}`,background:pastaSel===p.id?`${p.cor}15`:"#fff",cursor:"pointer",marginBottom:6,display:"flex",justifyContent:"space-between",alignItems:"center",transition:"all .15s"}}>
+                  <span style={{fontWeight:600,fontSize:12.5,color:pastaSel===p.id?p.cor:C.text}}>{p.icone} {p.nome}</span>
+                  <div style={{display:"flex",alignItems:"center",gap:4}}>
+                    <span style={{background:C.surf,borderRadius:99,padding:"2px 8px",fontSize:11,fontWeight:700,color:C.text3}}>{qtd}</span>
+                    <button onClick={e=>{e.stopPropagation();remPasta(p.id);}} style={{background:"none",border:"none",color:C.text3,cursor:"pointer",fontSize:12,padding:"0 2px"}}>✕</button>
+                  </div>
+                </div>
+              );
+            })
+          }
+        </div>
+
+        {/* ÁREA DE DOCUMENTOS */}
+        <div>
+          <div style={{fontSize:11,fontWeight:700,color:C.text3,textTransform:"uppercase",letterSpacing:.5,marginBottom:8}}>
+            {pastaSel ? pastasCliente.find(p=>p.id===pastaSel)?.nome||"Pasta" : "Todos os documentos"}
+            <span style={{fontWeight:400,marginLeft:6}}>({docsPasta.length})</span>
+          </div>
+
+          {docsPasta.length===0
+            ?<div style={{textAlign:"center",color:C.text3,padding:"40px 0",fontSize:13,background:C.surf,borderRadius:10,border:`2px dashed ${C.border}`}}>
+              <div style={{fontSize:32,marginBottom:8}}>📂</div>
+              Nenhum documento aqui.<br/>
+              <span style={{fontSize:12}}>Clique em "Anexar arquivo" para adicionar.</span>
+            </div>
+            :<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(140px,1fr))",gap:10}}>
+              {docsPasta.map(doc=>{
+                const isImg=doc.tipo?.startsWith("image/");
+                return(
+                  <div key={doc.id} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:10,overflow:"hidden",boxShadow:"0 1px 6px rgba(13,27,42,.07)"}}>
+                    {/* Preview */}
+                    <div onClick={()=>setMPreview(doc)} style={{cursor:"pointer",background:C.surf,height:80,display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>
+                      {isImg
+                        ?<img src={doc.base64} alt={doc.nome} style={{width:"100%",height:"100%",objectFit:"cover"}}/>
+                        :<span style={{fontSize:36}}>{fileIcon(doc.nome)}</span>
+                      }
+                    </div>
+                    {/* Info */}
+                    <div style={{padding:"8px 10px"}}>
+                      <div style={{fontSize:11.5,fontWeight:600,color:C.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={doc.nome}>{doc.nome}</div>
+                      <div style={{fontSize:10.5,color:C.text3,marginTop:2}}>{fmtD(doc.data)} · {fmtBytes(doc.tamanho||0)}</div>
+                      {/* Mover para pasta */}
+                      {pastasCliente.length>0&&(
+                        <select value={doc.pastaId||""} onChange={e=>setDocumentos(prev=>prev.map(d=>d.id===doc.id?{...d,pastaId:e.target.value}:d))}
+                          style={{...inp,fontSize:10.5,padding:"3px 6px",marginTop:4}}>
+                          <option value="">📂 Sem pasta</option>
+                          {pastasCliente.map(p=><option key={p.id} value={p.id}>{p.icone} {p.nome}</option>)}
+                        </select>
+                      )}
+                      <div style={{display:"flex",gap:4,marginTop:6}}>
+                        <button onClick={()=>downloadDoc(doc)} style={{flex:1,background:C.blueLt,border:"none",borderRadius:6,padding:"4px",cursor:"pointer",color:C.blue,fontSize:11,fontWeight:600}}>⬇️ Baixar</button>
+                        <button onClick={()=>remDoc(doc.id)} style={{background:C.redLt,border:"none",borderRadius:6,padding:"4px 8px",cursor:"pointer",color:C.red,fontSize:11,fontWeight:700}}>✕</button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          }
+        </div>
+      </div>
+
+      {/* Modal nova pasta */}
+      <Modal open={mNovaPasta} onClose={()=>setMNovaPasta(false)} title="📁 Nova Pasta"
+        footer={<><Btn variant="secondary" onClick={()=>setMNovaPasta(false)}>Cancelar</Btn><Btn onClick={criarPasta}>Criar</Btn></>}>
+        <div style={{display:"flex",flexDirection:"column",gap:12}}>
+          <Inp label="Nome da Pasta *" value={novaPastaNome} onChange={e=>setNovaPastaNome(e.target.value)} placeholder="Ex: Certidões, Contratos..."/>
+          <Field label="Ícone">
+            <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+              {ICONES.map(ic=><button key={ic} onClick={()=>setNovaPastaIcone(ic)} style={{fontSize:20,padding:"6px 8px",borderRadius:7,border:`2px solid ${novaPastaIcone===ic?C.blue:C.border}`,background:novaPastaIcone===ic?C.blueLt:"#fff",cursor:"pointer"}}>{ic}</button>)}
+            </div>
+          </Field>
+          <Field label="Cor">
+            <div style={{display:"flex",gap:6}}>
+              {CORES.map(cor=><button key={cor} onClick={()=>setNovaPastaCor(cor)} style={{width:28,height:28,borderRadius:"50%",border:`3px solid ${novaPastaCor===cor?"#000":"transparent"}`,background:cor,cursor:"pointer"}}/>)}
+            </div>
+          </Field>
+        </div>
+      </Modal>
+
+      {/* Modal preview */}
+      <Modal open={!!mPreview} onClose={()=>setMPreview(null)} title={mPreview?.nome||""}
+        footer={<><Btn variant="secondary" onClick={()=>setMPreview(null)}>Fechar</Btn><Btn onClick={()=>downloadDoc(mPreview)}>⬇️ Baixar</Btn></>}>
+        {mPreview&&(
+          <div style={{textAlign:"center"}}>
+            {mPreview.tipo?.startsWith("image/")
+              ?<img src={mPreview.base64} alt={mPreview.nome} style={{maxWidth:"100%",maxHeight:500,borderRadius:8}}/>
+              :<div style={{padding:"40px 0"}}>
+                <div style={{fontSize:64,marginBottom:12}}>{fileIcon(mPreview.nome)}</div>
+                <div style={{fontWeight:700,fontSize:16}}>{mPreview.nome}</div>
+                <div style={{color:C.text3,marginTop:4}}>{fmtBytes(mPreview.tamanho||0)} · {fmtD(mPreview.data)}</div>
+                <div style={{marginTop:16}}><Btn onClick={()=>downloadDoc(mPreview)}>⬇️ Baixar arquivo</Btn></div>
+              </div>
+            }
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}
+
+// ── GANTT ───────────────────────────────────────────────────
+function Gantt({etapas,funcionarios}){
+  const fnNome=id=>funcionarios.find(f=>f.id===id)?.nome||"—";
+  if(!etapas.length) return <div style={{color:C.text3,padding:24,textAlign:"center"}}>Nenhuma etapa.</div>;
+  const datas=etapas.flatMap(e=>[e.dtPrevIni,e.dtPrevFim,e.dtRealIni,e.dtRealFim].filter(Boolean));
+  const minD=datas.reduce((a,b)=>a<b?a:b);
+  const maxD=datas.reduce((a,b)=>a>b?a:b);
+  const total=Math.max(1,diffDays(minD,maxD));
+  const bar=(s,e)=>{if(!s||!e)return null;const l=Math.max(0,diffDays(minD,s));const w=Math.max(1,diffDays(s,e));return{left:l/total*100,width:Math.max(1,w/total*100)};};
+  const corSt={"Concluída":C.green,"Em andamento":C.blue,"Não iniciada":C.gray,Pausada:C.amber,Cancelada:C.red};
+  return(
+    <div style={{overflowX:"auto"}}>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
+        <thead><tr>
+          <th style={{background:C.surf,padding:"8px 12px",textAlign:"left",fontSize:10.5,fontWeight:700,color:C.text3,textTransform:"uppercase",borderBottom:`2px solid ${C.border}`,minWidth:140}}>Etapa</th>
+          <th style={{background:C.surf,padding:"8px 12px",textAlign:"left",fontSize:10.5,fontWeight:700,color:C.text3,textTransform:"uppercase",borderBottom:`2px solid ${C.border}`,minWidth:90}}>Resp.</th>
+          <th style={{background:C.surf,padding:"8px 12px",textAlign:"center",fontSize:10.5,fontWeight:700,color:C.text3,textTransform:"uppercase",borderBottom:`2px solid ${C.border}`,minWidth:50}}>%</th>
+          <th style={{background:C.surf,padding:"8px 12px",fontSize:10.5,fontWeight:700,color:C.text3,textTransform:"uppercase",borderBottom:`2px solid ${C.border}`,minWidth:340}}>Timeline</th>
+        </tr></thead>
+        <tbody>
+          {etapas.map(e=>{
+            const prev=bar(e.dtPrevIni,e.dtPrevFim);
+            const real=bar(e.dtRealIni,e.dtRealFim||hoje());
+            const cor=corSt[e.status]||C.gray;
+            return(
+              <tr key={e.id} style={{borderBottom:`1px solid ${C.border}`}}>
+                <td style={{padding:"10px 12px"}}><div style={{fontWeight:600}}>{e.nome}</div><Badge label={e.status} cor={e.status}/></td>
+                <td style={{padding:"10px 12px",color:C.text2,fontSize:12}}>{fnNome(e.resp)}</td>
+                <td style={{padding:"10px 12px",textAlign:"center"}}><div style={{fontWeight:700,color:cor}}>{e.pctReal}%</div><Bar pct={e.pctReal} cor={cor} h={5}/></td>
+                <td style={{padding:"10px 12px"}}>
+                  <div style={{position:"relative",height:32}}>
+                    {prev&&<div style={{position:"absolute",top:2,height:11,left:`${prev.left}%`,width:`${prev.width}%`,background:"#B0BEC5",borderRadius:3,opacity:.6}}/>}
+                    {real&&<div style={{position:"absolute",top:17,height:11,left:`${real.left}%`,width:`${real.width}%`,background:cor,borderRadius:3}}/>}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ── MENU ────────────────────────────────────────────────────
+const MENU=[
+  {id:"dashboard",icon:"📊",label:"Dashboard"},
+  {id:"obras",    icon:"🏗️",label:"Obras",     subs:[{id:"lista",label:"Lista de Obras"},{id:"cronograma",label:"Cronograma"},{id:"vistorias",label:"Vistorias Caixa"}]},
+  {id:"financeiro",icon:"💰",label:"Financeiro",subs:[{id:"fluxo",label:"Fluxo de Caixa"},{id:"contasrec",label:"Contas a Receber"},{id:"contaspag",label:"Contas a Pagar"},{id:"projecao",label:"Projeção"}]},
+  {id:"compras",  icon:"🛒",label:"Compras",   subs:[{id:"lancamentos",label:"Lançamentos"},{id:"centrocusto",label:"Centro de Custo"},{id:"forn_comp",label:"Fornecedores"}]},
+  {id:"cadastro", icon:"📋",label:"Cadastro",  subs:[{id:"clientes",label:"Clientes"},{id:"documentos",label:"Documentos"},{id:"funcionarios",label:"Funcionários"},{id:"fornecedores",label:"Fornecedores"}]},
+];
+
+export default function App(){
+  const [obras,setObras]=useStored("cm_obras",OBRAS_SEED);
+  const [compras,setCompras]=useStored("cm_compras",COMPRAS_SEED);
+  const [lancamentos,setLancamentos]=useStored("cm_lancamentos",LANC_SEED);
+  const [etapasCron,setEtapasCron]=useStored("cm_etapas",ETAPAS_SEED);
+  const [clientes,setClientes]=useStored("cm_clientes",CLIENTES_SEED);
+  const [funcionarios,setFuncionarios]=useStored("cm_funcionarios",FUNC_SEED);
+  const [fornecedores,setFornecedores]=useStored("cm_fornecedores",FORN_SEED);
+  const [pastas,setPastas]=useStored("cm_pastas",[]);
+  const [documentos,setDocumentos]=useStored("cm_documentos",[]);
+
+  const [menu,setMenu]=useState("dashboard");
+  const [sub,setSub]=useState("");
+  const [sideOpen,setSideOpen]=useState(true);
+  const [expandedMenu,setExpandedMenu]=useState({obras:true,financeiro:false,compras:false,cadastro:false});
+  const [toast,setToast]=useState("");
+  const showToast=m=>{setToast(m);setTimeout(()=>setToast(""),2000);};
+
+  // filtros
+  const [fcObra,setFcObra]=useState(""); const [fcCat,setFcCat]=useState(""); const [fcBusca,setFcBusca]=useState(""); const [fcPago,setFcPago]=useState("");
+  const [ffTipo,setFfTipo]=useState(""); const [ffObra,setFfObra]=useState(""); const [ffStatus,setFfStatus]=useState(""); const [ffPeriodo,setFfPeriodo]=useState("todos");
+  const [foStatus,setFoStatus]=useState(""); const [foBusca,setFoBusca]=useState("");
+  const [cronObra,setCronObra]=useState("");
+  const [docClienteSel,setDocClienteSel]=useState(""); // para aba documentos
+
+  // modais
+  const [mObra,setMObra]=useState(false); const [mCompra,setMCompra]=useState(false);
+  const [mLanc,setMLanc]=useState(false); const [mEtapa,setMEtapa]=useState(false);
+  const [mCliente,setMCliente]=useState(false); const [mFuncionario,setMFuncionario]=useState(false);
+  const [mFornecedor,setMFornecedor]=useState(false); const [mObDet,setMObDet]=useState(null);
+  const [mClDet,setMClDet]=useState(null); // detalhe cliente com docs
+  const [mDel,setMDel]=useState(null); const [editId,setEditId]=useState(null);
+
+  // forms
+  const [fObra,setFObra]=useState({}); const [fCompra,setFCompra]=useState({});
+  const [fLanc,setFLanc]=useState({}); const [fEtapa,setFEtapa]=useState({});
+  const [fCliente,setFCliente]=useState({}); const [fFuncionario,setFFuncionario]=useState({});
+  const [fFornecedor,setFFornecedor]=useState({});
+  const [clienteDetAba,setClienteDetAba]=useState("info"); // aba no detalhe do cliente
+
+  const obraNome=id=>obras.find(o=>o.id===id)?.nome||"Geral";
+  const clienteNome=id=>clientes.find(c=>c.id===id)?.nome||"—";
+  const fnNome=id=>funcionarios.find(f=>f.id===id)?.nome||"—";
+  const fornNome=id=>fornecedores.find(f=>f.id===id)?.nome||"Sem fornecedor";
+  const etapaNome=id=>etapasCron.find(e=>e.id===id)?.nome||"—";
+
+  function navTo(m,s=""){setMenu(m);setSub(s);setExpandedMenu(p=>({...p,[m]:true}));}
+  const paginaAtual=sub||menu;
+
+  useEffect(()=>{if(obras.length&&!cronObra) setCronObra(obras[0].id);},[obras]);
+  useEffect(()=>{if(clientes.length&&!docClienteSel) setDocClienteSel(clientes[0].id);},[clientes]);
+
+  // KPIs
+  const hoje2=new Date(); hoje2.setHours(0,0,0,0);
+  const recReal=lancamentos.filter(l=>l.tipo==="receita"&&l.status==="recebido").reduce((a,l)=>a+(+l.valor||0),0);
+  const desReal=lancamentos.filter(l=>l.tipo==="despesa"&&l.status==="pago").reduce((a,l)=>a+(+l.valor||0),0);
+  const alertasVist=obras.flatMap(o=>(o.vistorias||[]).filter(v=>!v.recebido&&v.dataLib&&diffDays(hoje(),v.dataLib)<14&&diffDays(hoje(),v.dataLib)>=0));
+
+  const filtrarPeriodo=l=>{const d=new Date(l.data+"T00:00:00");if(ffPeriodo==="semana")return d>=hoje2&&d<=new Date(hoje2.getTime()+7*86400000);if(ffPeriodo==="mes")return d>=hoje2&&d<=new Date(hoje2.getTime()+30*86400000);if(ffPeriodo==="long")return d>new Date(hoje2.getTime()+30*86400000);if(ffPeriodo==="vencidos")return d<hoje2&&l.status==="previsto";return true;};
+  const lancFilt=useMemo(()=>lancamentos.filter(l=>{if(ffTipo&&l.tipo!==ffTipo)return false;if(ffObra&&l.obraId!==ffObra)return false;if(ffStatus&&l.status!==ffStatus)return false;return filtrarPeriodo(l);}),[lancamentos,ffTipo,ffObra,ffStatus,ffPeriodo]);
+  const comprasFilt=useMemo(()=>compras.filter(c=>{if(fcObra&&c.obraId!==fcObra)return false;if(fcCat&&c.cat!==fcCat)return false;if(fcPago==="pago"&&!c.pago)return false;if(fcPago==="aberto"&&c.pago)return false;if(fcBusca&&!c.desc.toLowerCase().includes(fcBusca.toLowerCase()))return false;return true;}),[compras,fcObra,fcCat,fcPago,fcBusca]);
+  const obrasFilt=useMemo(()=>obras.filter(o=>{if(foStatus&&o.status!==foStatus)return false;if(foBusca&&!o.nome?.toLowerCase().includes(foBusca.toLowerCase())&&!clienteNome(o.clienteId).toLowerCase().includes(foBusca.toLowerCase()))return false;return true;}),[obras,foStatus,foBusca]);
+
+  // salvar
+  async function salvarObra(){if(!fObra.clienteId||!fObra.valorVenda){alert("Preencha cliente e valor!");return;}const o={vistorias:[],formasEntrada:[],notas:[],...fObra};await setObras(p=>editId?p.map(x=>x.id===editId?{...x,...o}:x):[...p,{...o,id:uid()}]);setMObra(false);showToast("Obra salva!");}
+  async function salvarCompra(){if(!fCompra.desc||!fCompra.total){alert("Preencha descrição e total!");return;}await setCompras(p=>editId?p.map(x=>x.id===editId?{...x,...fCompra}:x):[{...fCompra,id:uid()},...p]);setMCompra(false);showToast("Compra salva!");}
+  async function salvarLanc(){if(!fLanc.desc||!fLanc.valor){alert("Preencha descrição e valor!");return;}await setLancamentos(p=>editId?p.map(x=>x.id===editId?{...x,...fLanc}:x):[{...fLanc,id:uid()},...p]);setMLanc(false);showToast("Salvo!");}
+  async function salvarEtapa(){if(!fEtapa.nome||!fEtapa.obraId){alert("Preencha nome e obra!");return;}await setEtapasCron(p=>editId?p.map(x=>x.id===editId?{...x,...fEtapa}:x):[...p,{...fEtapa,id:uid()}]);setMEtapa(false);showToast("Salvo!");}
+  async function salvarCliente(){if(!fCliente.nome){alert("Preencha o nome!");return;}await setClientes(p=>editId?p.map(x=>x.id===editId?{...x,...fCliente}:x):[...p,{...fCliente,id:uid()}]);setMCliente(false);showToast("Cliente salvo!");}
+  async function salvarFuncionario(){if(!fFuncionario.nome){alert("Preencha o nome!");return;}await setFuncionarios(p=>editId?p.map(x=>x.id===editId?{...x,...fFuncionario}:x):[...p,{...fFuncionario,id:uid()}]);setMFuncionario(false);showToast("Salvo!");}
+  async function salvarFornecedor(){if(!fFornecedor.nome){alert("Preencha o nome!");return;}await setFornecedores(p=>editId?p.map(x=>x.id===editId?{...x,...fFornecedor}:x):[...p,{...fFornecedor,id:uid()}]);setMFornecedor(false);showToast("Salvo!");}
+
+  function abrirObra(o=null){setEditId(o?.id||null);setFObra(o?{...o}:{clienteId:"",nome:"",endereco:"",cidade:"",uf:"",valorVenda:"",financCaixa:"",entrada:"",lote:"",contratoNum:"",contratoBanco:"Caixa Econômica Federal",contratoAgente:"",contratoData:"",dataInicio:hoje(),dataPrevFim:"",status:"Em andamento",formasEntrada:[],vistorias:[],notas:[]});setMObra(true);}
+  function abrirCompra(c=null){setEditId(c?.id||null);setFCompra(c?{...c}:{data:hoje(),obraId:"",etapaCronId:"",fornId:"",cat:CATS_MAT[0],desc:"",qtd:"",und:"un",vunit:"",total:"",forma:"PIX",nf:"",obs:"",pago:false});setMCompra(true);}
+  function abrirLanc(l=null,tipo="receita"){setEditId(l?.id||null);setFLanc(l?{...l}:{data:hoje(),tipo,cat:tipo==="receita"?CATS_REC[0]:CATS_DES[0],desc:"",valor:"",obraId:"",status:"previsto"});setMLanc(true);}
+  function abrirEtapa(e=null){setEditId(e?.id||null);setFEtapa(e?{...e}:{obraId:cronObra,nome:"",resp:"",pctReal:0,dtPrevIni:hoje(),dtPrevFim:"",dtRealIni:"",dtRealFim:"",depId:"",status:"Não iniciada",obs:""});setMEtapa(true);}
+
+  async function confirmarDelete(){
+    const{tipo,id}=mDel;
+    if(tipo==="lanc") await setLancamentos(p=>p.filter(x=>x.id!==id));
+    if(tipo==="compra") await setCompras(p=>p.filter(x=>x.id!==id));
+    if(tipo==="etapa") await setEtapasCron(p=>p.filter(x=>x.id!==id));
+    if(tipo==="cliente") await setClientes(p=>p.filter(x=>x.id!==id));
+    if(tipo==="func") await setFuncionarios(p=>p.filter(x=>x.id!==id));
+    if(tipo==="forn") await setFornecedores(p=>p.filter(x=>x.id!==id));
+    setMDel(null);showToast("Excluído.");
+  }
+
+  return(
+    <div style={{display:"flex",height:"100vh",fontFamily:"system-ui,sans-serif",color:C.text,overflow:"hidden"}}>
+      {toast&&<Toast msg={toast} onHide={()=>setToast("")}/>}
+
+      {/* SIDEBAR */}
+      <div style={{width:sideOpen?220:56,background:C.navy,display:"flex",flexDirection:"column",transition:"width .25s",flexShrink:0,overflow:"hidden"}}>
+        <div style={{padding:"16px 14px",borderBottom:"1px solid rgba(255,255,255,.1)",display:"flex",alignItems:"center",gap:10,minHeight:56}}>
+          <span style={{fontSize:22,flexShrink:0}}>🏗️</span>
+          {sideOpen&&<span style={{fontWeight:700,fontSize:16,color:"#fff",whiteSpace:"nowrap"}}>Constro<span style={{color:"#00BCD4"}}>Max</span></span>}
+        </div>
+        {sideOpen&&<div style={{padding:"5px 14px",fontSize:10,color:"rgba(255,255,255,.25)",borderBottom:"1px solid rgba(255,255,255,.05)"}}>💾 Dados salvos automaticamente</div>}
+        <div style={{flex:1,overflowY:"auto",padding:"8px 0"}}>
+          {MENU.map(m=>(
+            <div key={m.id}>
+              <div onClick={()=>{if(m.subs)setExpandedMenu(p=>({...p,[m.id]:!p[m.id]}));else navTo(m.id);}}
+                style={{display:"flex",alignItems:"center",gap:10,padding:"10px 14px",cursor:"pointer",borderRadius:8,margin:"1px 6px",background:menu===m.id&&!m.subs?"rgba(255,255,255,.12)":"transparent"}}
+                onMouseEnter={e=>e.currentTarget.style.background="rgba(255,255,255,.08)"}
+                onMouseLeave={e=>e.currentTarget.style.background=menu===m.id&&!m.subs?"rgba(255,255,255,.12)":"transparent"}>
+                <span style={{fontSize:18,flexShrink:0}}>{m.icon}</span>
+                {sideOpen&&<><span style={{fontSize:13,fontWeight:600,color:menu===m.id?"#fff":"rgba(255,255,255,.75)",flex:1,whiteSpace:"nowrap"}}>{m.label}</span>{m.subs&&<span style={{fontSize:11,color:"rgba(255,255,255,.4)"}}>{expandedMenu[m.id]?"▾":"▸"}</span>}</>}
+              </div>
+              {sideOpen&&m.subs&&expandedMenu[m.id]&&m.subs.map(s=>(
+                <div key={s.id} onClick={()=>navTo(m.id,s.id)}
+                  style={{padding:"8px 14px 8px 42px",cursor:"pointer",fontSize:12.5,color:paginaAtual===s.id?"#00BCD4":"rgba(255,255,255,.6)",fontWeight:paginaAtual===s.id?700:400,borderLeft:paginaAtual===s.id?"3px solid #00BCD4":"3px solid transparent"}}
+                  onMouseEnter={e=>e.currentTarget.style.color="#fff"}
+                  onMouseLeave={e=>e.currentTarget.style.color=paginaAtual===s.id?"#00BCD4":"rgba(255,255,255,.6)"}>
+                  {s.label}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+        <button onClick={()=>setSideOpen(p=>!p)} style={{background:"rgba(255,255,255,.07)",border:"none",color:"rgba(255,255,255,.5)",padding:"12px",cursor:"pointer",fontSize:16,textAlign:"center"}}>{sideOpen?"◀":"▶"}</button>
+      </div>
+
+      {/* MAIN */}
+      <div style={{flex:1,overflowY:"auto",background:C.surf}}>
+        {/* TOPBAR */}
+        <div style={{background:C.card,borderBottom:`1px solid ${C.border}`,padding:"0 24px",height:52,display:"flex",alignItems:"center",justifyContent:"space-between",position:"sticky",top:0,zIndex:100,boxShadow:"0 1px 6px rgba(13,27,42,.07)"}}>
+          <div style={{fontSize:14,fontWeight:700}}>
+            {MENU.find(m=>m.id===menu)?.icon} {MENU.find(m=>m.id===menu)?.label}
+            {sub&&<span style={{color:C.text3,fontWeight:400}}> / {MENU.find(m=>m.id===menu)?.subs?.find(s=>s.id===sub)?.label}</span>}
+          </div>
+          <div style={{display:"flex",gap:8,alignItems:"center"}}>
+            {alertasVist.length>0&&<span onClick={()=>navTo("obras","vistorias")} style={{background:C.redLt,color:C.red,padding:"4px 10px",borderRadius:99,fontSize:11.5,fontWeight:700,cursor:"pointer"}}>⚠️ {alertasVist.length} vistoria{alertasVist.length>1?"s":""}</span>}
+            {(paginaAtual==="fluxo"||paginaAtual==="contasrec"||paginaAtual==="contaspag")&&<><Btn variant="success" sm onClick={()=>abrirLanc(null,"receita")}>+ Receita</Btn><Btn variant="amber" sm onClick={()=>abrirLanc(null,"despesa")}>+ Despesa</Btn></>}
+            {(paginaAtual==="lista")&&<Btn sm onClick={()=>abrirObra()}>+ Obra</Btn>}
+            {paginaAtual==="cronograma"&&<Btn sm onClick={()=>abrirEtapa()}>+ Etapa</Btn>}
+            {paginaAtual==="lancamentos"&&<Btn sm onClick={()=>abrirCompra()}>+ Compra</Btn>}
+            {paginaAtual==="clientes"&&<Btn sm onClick={()=>{setEditId(null);setFCliente({nome:"",cpf:"",tel:"",email:"",cidade:"",uf:"",obs:""});setMCliente(true);}}>+ Cliente</Btn>}
+            {paginaAtual==="funcionarios"&&<Btn sm onClick={()=>{setEditId(null);setFFuncionario({nome:"",cargo:"",tel:"",equipe:"",status:"Ativo"});setMFuncionario(true);}}>+ Funcionário</Btn>}
+            {(paginaAtual==="fornecedores"||paginaAtual==="forn_comp")&&<Btn sm onClick={()=>{setEditId(null);setFFornecedor({nome:"",contato:"",tel:"",email:"",cnpj:"",cat:CATS_MAT[0],cidade:"",uf:"",obs:""});setMFornecedor(true);}}>+ Fornecedor</Btn>}
+          </div>
+        </div>
+
+        <div style={{padding:22}}>
+
+          {/* DASHBOARD */}
+          {paginaAtual==="dashboard"&&(
+            <div>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(155px,1fr))",gap:12,marginBottom:20}}>
+                <Kpi label="Saldo Realizado" value={fmtR(recReal-desReal)} cor={(recReal-desReal)>=0?C.green:C.red} icon="💰"/>
+                <Kpi label="Obras Ativas" value={obras.filter(o=>o.status==="Em andamento").length} cor={C.teal} icon="🏗️"/>
+                <Kpi label="Alertas Caixa" value={alertasVist.length} cor={alertasVist.length?C.red:C.gray} icon="⚠️"/>
+                <Kpi label="Clientes" value={clientes.length} cor={C.blue} icon="👤"/>
+                <Kpi label="Documentos" value={documentos.length} cor={C.purple} icon="📂" sub={`${pastas.length} pastas`}/>
+              </div>
+              {alertasVist.length>0&&(
+                <div style={{background:C.redLt,border:`1px solid #FFCDD2`,borderRadius:10,padding:"12px 18px",marginBottom:16}}>
+                  <div style={{fontWeight:700,fontSize:13,color:C.red,marginBottom:8}}>⚠️ Vistorias nos próximos 14 dias</div>
+                  {alertasVist.map((v,i)=>{const o=obras.find(ob=>ob.vistorias?.some(x=>x.id===v.id));return <div key={i} style={{fontSize:12.5,color:C.red,padding:"4px 0",borderBottom:"1px solid #FFCDD2"}}>📅 {fmtD(v.dataLib)} — <b>{v.nome}</b> · {o?.nome||""} · {fmtR(v.valorLib)}</div>;})}
+                </div>
+              )}
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(260px,1fr))",gap:14}}>
+                {obras.map(o=>{
+                  const lib=o.vistorias?.filter(v=>v.recebido).reduce((a,v)=>a+(+v.valorLib||0),0)||0;
+                  const pctLib=o.financCaixa?lib/o.financCaixa*100:0;
+                  const gs=compras.filter(c=>c.obraId===o.id&&c.pago).reduce((a,c)=>a+(+c.total||0),0);
+                  return(
+                    <div key={o.id} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,overflow:"hidden",cursor:"pointer"}} onClick={()=>setMObDet(o)}>
+                      <div style={{background:`linear-gradient(135deg,${C.navy},${C.navy2})`,padding:"12px 14px",color:"#fff"}}>
+                        <div style={{fontSize:13,fontWeight:700}}>{o.nome||clienteNome(o.clienteId)}</div>
+                        <div style={{fontSize:11,color:"rgba(255,255,255,.5)"}}>{clienteNome(o.clienteId)}</div>
+                        <Badge label={o.status} cor={o.status}/>
+                      </div>
+                      <div style={{padding:"12px 14px"}}>
+                        <div style={{display:"flex",justifyContent:"space-between",fontSize:12,marginBottom:4}}><span style={{color:C.text2}}>Liberado Caixa</span><span style={{fontWeight:700,color:C.green}}>{pctLib.toFixed(0)}%</span></div>
+                        <Bar pct={pctLib} cor={C.green} h={6}/>
+                        <div style={{display:"flex",gap:8,marginTop:10}}>
+                          <div style={{flex:1,background:C.greenLt,borderRadius:6,padding:"6px",textAlign:"center"}}><div style={{fontSize:9.5,color:C.green}}>Recebido</div><div style={{fontSize:12,fontWeight:700,color:C.green}}>{fmtR(lib)}</div></div>
+                          <div style={{flex:1,background:C.redLt,borderRadius:6,padding:"6px",textAlign:"center"}}><div style={{fontSize:9.5,color:C.red}}>Gasto</div><div style={{fontSize:12,fontWeight:700,color:C.red}}>{fmtR(gs)}</div></div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* LISTA OBRAS */}
+          {paginaAtual==="lista"&&(
+            <div>
+              <div style={{display:"flex",gap:10,marginBottom:14,flexWrap:"wrap"}}>
+                <input value={foBusca} onChange={e=>setFoBusca(e.target.value)} placeholder="🔍 Buscar..." style={{...inp,maxWidth:220}}/>
+                <select value={foStatus} onChange={e=>setFoStatus(e.target.value)} style={{...inp,width:"auto"}}><option value="">Todos os status</option>{STATUS_OBRA.map(s=><option key={s}>{s}</option>)}</select>
+              </div>
+              <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:10}}>
+                <Tbl cols={["Obra","Cliente","Venda","Caixa","Status","Início","Entrega","Ações"]} empty="Nenhuma obra."
+                  rows={obrasFilt.map(o=>[
+                    <div><div style={{fontWeight:700,fontSize:13}}>{o.nome||"—"}</div><div style={{fontSize:11,color:C.text3}}>{o.endereco?.slice(0,28)}</div></div>,
+                    clienteNome(o.clienteId),<b>{fmtR(o.valorVenda)}</b>,
+                    <span style={{color:C.blue,fontWeight:600}}>{fmtR(o.financCaixa)}</span>,
+                    <Badge label={o.status} cor={o.status}/>,fmtD(o.dataInicio),fmtD(o.dataPrevFim),
+                    <div style={{display:"flex",gap:4}}><Btn sm variant="ghost" onClick={()=>setMObDet(o)}>👁</Btn><Btn sm variant="ghost" onClick={()=>abrirObra(o)}>✏️</Btn></div>
+                  ])}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* CRONOGRAMA */}
+          {paginaAtual==="cronograma"&&(
+            <div>
+              <div style={{display:"flex",gap:10,marginBottom:14}}>
+                <select value={cronObra} onChange={e=>setCronObra(e.target.value)} style={{...inp,width:"auto",minWidth:220}}>{obras.map(o=><option key={o.id} value={o.id}>{o.nome||clienteNome(o.clienteId)}</option>)}</select>
+              </div>
+              <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:10,overflow:"hidden",marginBottom:14}}>
+                <Gantt etapas={etapasCron.filter(e=>e.obraId===cronObra)} funcionarios={funcionarios}/>
+              </div>
+              <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:10}}>
+                <Tbl cols={["Etapa","Resp.","Status","%","Prev.Início","Prev.Fim","Ações"]} empty="Nenhuma etapa."
+                  rows={etapasCron.filter(e=>e.obraId===cronObra).map(e=>[
+                    <b>{e.nome}</b>,fnNome(e.resp),<Badge label={e.status} cor={e.status}/>,
+                    <div style={{minWidth:55}}><b style={{color:C.blue}}>{e.pctReal}%</b><Bar pct={e.pctReal} cor={C.blue} h={5}/></div>,
+                    fmtD(e.dtPrevIni),fmtD(e.dtPrevFim),
+                    <div style={{display:"flex",gap:4}}><Btn sm variant="ghost" onClick={()=>{setFEtapa({...e});setEditId(e.id);setMEtapa(true);}}>✏️</Btn><Btn sm variant="danger" onClick={()=>setMDel({tipo:"etapa",id:e.id})}>🗑️</Btn></div>
+                  ])}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* VISTORIAS */}
+          {paginaAtual==="vistorias"&&(
+            <div>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:12,marginBottom:16}}>
+                <Kpi label="A Liberar" value={fmtR(obras.flatMap(o=>o.vistorias||[]).filter(v=>!v.recebido).reduce((a,v)=>a+(+v.valorLib||0),0))} cor={C.blue} icon="🏦"/>
+                <Kpi label="Liberado" value={fmtR(obras.flatMap(o=>o.vistorias||[]).filter(v=>v.recebido).reduce((a,v)=>a+(+v.valorLib||0),0))} cor={C.green} icon="✅"/>
+                <Kpi label="Alerta 14d" value={alertasVist.length} cor={alertasVist.length?C.red:C.gray} icon="⚠️"/>
+              </div>
+              {obras.map(o=>(
+                <div key={o.id} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:10,marginBottom:14,overflow:"hidden"}}>
+                  <div style={{background:`linear-gradient(135deg,${C.navy},${C.navy2})`,padding:"12px 18px",color:"#fff",display:"flex",justifyContent:"space-between"}}>
+                    <div><div style={{fontWeight:700,fontSize:14}}>{o.nome||clienteNome(o.clienteId)}</div><div style={{fontSize:11,color:"rgba(255,255,255,.5)"}}>Contrato: {o.contratoNum}</div></div>
+                    <div style={{textAlign:"right"}}><div style={{fontSize:11,color:"rgba(255,255,255,.5)"}}>Financiamento</div><div style={{fontWeight:700}}>{fmtR(o.financCaixa)}</div></div>
+                  </div>
+                  <Tbl cols={["%","Vistoria","Valor","Data Prevista","Status","Ação"]}
+                    rows={(o.vistorias||[]).map(v=>{const dias=v.dataLib&&!v.recebido?diffDays(hoje(),v.dataLib):null;const alerta=dias!==null&&dias>=0&&dias<14;return[
+                      <span style={{fontWeight:700,color:C.blue}}>{v.pct}%</span>,<span style={{fontWeight:600}}>{v.nome}</span>,
+                      <span style={{fontWeight:700,color:v.recebido?C.green:C.amber}}>{fmtR(v.valorLib)}</span>,
+                      <span style={{color:alerta?C.red:C.text2,fontWeight:alerta?700:400}}>{fmtD(v.dataLib)}{alerta?` ⚠️${dias}d`:""}</span>,
+                      <Badge label={v.recebido?"✅ Recebido":"⏳ Pendente"} cor={v.recebido?"recebido":"previsto"}/>,
+                      !v.recebido&&<Btn sm variant="success" onClick={async()=>{await setObras(p=>p.map(ob=>ob.id===o.id?{...ob,vistorias:ob.vistorias.map(x=>x.id===v.id?{...x,recebido:true}:x)}:ob));showToast("Marcado recebido!");}}>✅</Btn>
+                    ];})}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* FLUXO */}
+          {paginaAtual==="fluxo"&&(
+            <div>
+              <div style={{display:"flex",gap:8,marginBottom:14,flexWrap:"wrap"}}>
+                <select value={ffTipo} onChange={e=>setFfTipo(e.target.value)} style={{...inp,width:"auto"}}><option value="">Rec+Des</option><option value="receita">⬆️ Receita</option><option value="despesa">⬇️ Despesa</option></select>
+                <select value={ffStatus} onChange={e=>setFfStatus(e.target.value)} style={{...inp,width:"auto"}}><option value="">Todos</option>{["recebido","pago","previsto","cancelado"].map(s=><option key={s}>{s}</option>)}</select>
+                <select value={ffObra} onChange={e=>setFfObra(e.target.value)} style={{...inp,width:"auto",minWidth:150}}><option value="">Todas obras</option>{obras.map(o=><option key={o.id} value={o.id}>{o.nome||clienteNome(o.clienteId)}</option>)}</select>
+                <select value={ffPeriodo} onChange={e=>setFfPeriodo(e.target.value)} style={{...inp,width:"auto"}}><option value="todos">Todos</option><option value="semana">7 dias</option><option value="mes">30 dias</option><option value="long">Longo prazo</option><option value="vencidos">⚠️ Vencidos</option></select>
+                {(ffTipo||ffStatus||ffObra||ffPeriodo!=="todos")&&<button onClick={()=>{setFfTipo("");setFfStatus("");setFfObra("");setFfPeriodo("todos");}} style={{padding:"6px 12px",borderRadius:7,border:`1.5px solid ${C.border}`,background:"#fff",color:C.red,fontSize:12,fontWeight:600,cursor:"pointer"}}>✕</button>}
+              </div>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10,marginBottom:14}}>
+                {[["Entradas",lancFilt.filter(l=>l.tipo==="receita").reduce((a,l)=>a+(+l.valor||0),0),C.green],["Saídas",lancFilt.filter(l=>l.tipo==="despesa").reduce((a,l)=>a+(+l.valor||0),0),C.red],["Saldo",lancFilt.filter(l=>l.tipo==="receita").reduce((a,l)=>a+(+l.valor||0),0)-lancFilt.filter(l=>l.tipo==="despesa").reduce((a,l)=>a+(+l.valor||0),0),C.blue],["Previstos",lancFilt.filter(l=>l.status==="previsto").reduce((a,l)=>a+(+l.valor||0),0),C.purple]].map(([l,v,c])=>(
+                  <div key={l} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:10,padding:"10px 14px",textAlign:"center"}}><div style={{fontSize:10,color:C.text3,fontWeight:700,textTransform:"uppercase"}}>{l}</div><div style={{fontSize:17,fontWeight:700,color:c,marginTop:4}}>{fmtR(v)}</div></div>
+                ))}
+              </div>
+              <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:10}}>
+                <Tbl cols={["Data","Tipo","Descrição","Obra","Valor","Status","Ações"]} empty="Nenhum lançamento."
+                  rows={[...lancFilt].sort((a,b)=>a.data.localeCompare(b.data)).map(l=>[
+                    <span style={{fontSize:12,color:C.text2,whiteSpace:"nowrap"}}>{fmtD(l.data)}</span>,
+                    <Badge label={l.tipo} cor={l.tipo}/>,<b style={{fontSize:12.5}}>{l.desc}</b>,
+                    <span style={{fontSize:11.5,color:C.text2}}>{obraNome(l.obraId)}</span>,
+                    <span style={{fontWeight:700,color:l.tipo==="receita"?C.green:C.red}}>{l.tipo==="receita"?"+":"-"}{fmtR(l.valor)}</span>,
+                    <Badge label={l.status} cor={l.status}/>,
+                    <div style={{display:"flex",gap:4}}><Btn sm variant="ghost" onClick={()=>abrirLanc(l,l.tipo)}>✏️</Btn><Btn sm variant="danger" onClick={()=>setMDel({tipo:"lanc",id:l.id})}>🗑️</Btn></div>
+                  ])}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* CONTAS A RECEBER */}
+          {paginaAtual==="contasrec"&&(
+            <div>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:12,marginBottom:14}}>
+                <Kpi label="A Receber" value={fmtR(lancamentos.filter(l=>l.tipo==="receita"&&l.status==="previsto").reduce((a,l)=>a+(+l.valor||0),0))} cor={C.blue} icon="📥"/>
+                <Kpi label="Lib. Caixa Pend." value={fmtR(obras.flatMap(o=>o.vistorias||[]).filter(v=>!v.recebido).reduce((a,v)=>a+(+v.valorLib||0),0))} cor={C.teal} icon="🏦"/>
+                <Kpi label="Já Recebido" value={fmtR(lancamentos.filter(l=>l.tipo==="receita"&&l.status==="recebido").reduce((a,l)=>a+(+l.valor||0),0))} cor={C.green} icon="✅"/>
+              </div>
+              <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:10}}>
+                <Tbl cols={["Data","Descrição","Obra","Valor","Status","Ação"]} empty="Nenhum."
+                  rows={lancamentos.filter(l=>l.tipo==="receita").sort((a,b)=>a.data.localeCompare(b.data)).map(l=>[
+                    fmtD(l.data),<b style={{fontSize:12.5}}>{l.desc}</b>,
+                    <span style={{fontSize:11.5,color:C.text2}}>{obraNome(l.obraId)}</span>,
+                    <span style={{fontWeight:700,color:C.green}}>+{fmtR(l.valor)}</span>,
+                    <Badge label={l.status} cor={l.status}/>,
+                    <Btn sm variant="ghost" onClick={()=>abrirLanc(l,"receita")}>✏️</Btn>
+                  ])}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* CONTAS A PAGAR */}
+          {paginaAtual==="contaspag"&&(
+            <div>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:12,marginBottom:14}}>
+                <Kpi label="A Pagar" value={fmtR(lancamentos.filter(l=>l.tipo==="despesa"&&l.status==="previsto").reduce((a,l)=>a+(+l.valor||0),0))} cor={C.red} icon="📤"/>
+                <Kpi label="Compras em Aberto" value={fmtR(compras.filter(c=>!c.pago).reduce((a,c)=>a+(+c.total||0),0))} cor={C.amber} icon="🛒"/>
+                <Kpi label="Já Pago" value={fmtR(lancamentos.filter(l=>l.tipo==="despesa"&&l.status==="pago").reduce((a,l)=>a+(+l.valor||0),0))} cor={C.green} icon="✅"/>
+              </div>
+              <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:10}}>
+                <Tbl cols={["Data","Descrição","Obra","Valor","Status","Ação"]} empty="Nenhum."
+                  rows={lancamentos.filter(l=>l.tipo==="despesa").sort((a,b)=>a.data.localeCompare(b.data)).map(l=>[
+                    fmtD(l.data),<b style={{fontSize:12.5}}>{l.desc}</b>,
+                    <span style={{fontSize:11.5,color:C.text2}}>{obraNome(l.obraId)}</span>,
+                    <span style={{fontWeight:700,color:C.red}}>-{fmtR(l.valor)}</span>,
+                    <Badge label={l.status} cor={l.status}/>,
+                    <Btn sm variant="ghost" onClick={()=>abrirLanc(l,"despesa")}>✏️</Btn>
+                  ])}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* PROJEÇÃO */}
+          {paginaAtual==="projecao"&&(
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:16}}>
+              <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,padding:"16px"}}>
+                <div style={{fontWeight:700,fontSize:14,marginBottom:10,color:C.green}}>⬆️ A Receber</div>
+                {lancamentos.filter(l=>l.tipo==="receita"&&l.status==="previsto").sort((a,b)=>a.data.localeCompare(b.data)).map(l=>(
+                  <div key={l.id} style={{display:"flex",justifyContent:"space-between",padding:"7px 0",borderBottom:`1px solid ${C.surf}`,fontSize:12.5}}>
+                    <div><div style={{fontWeight:600}}>{l.desc.slice(0,34)}</div><div style={{fontSize:11,color:C.text3}}>{fmtD(l.data)} · {obraNome(l.obraId)}</div></div>
+                    <span style={{fontWeight:700,color:C.green}}>+{fmtR(l.valor)}</span>
+                  </div>
+                ))}
+              </div>
+              <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,padding:"16px"}}>
+                <div style={{fontWeight:700,fontSize:14,marginBottom:10,color:C.red}}>⬇️ A Pagar</div>
+                {lancamentos.filter(l=>l.tipo==="despesa"&&l.status==="previsto").sort((a,b)=>a.data.localeCompare(b.data)).map(l=>(
+                  <div key={l.id} style={{display:"flex",justifyContent:"space-between",padding:"7px 0",borderBottom:`1px solid ${C.surf}`,fontSize:12.5}}>
+                    <div><div style={{fontWeight:600}}>{l.desc.slice(0,34)}</div><div style={{fontSize:11,color:C.text3}}>{fmtD(l.data)} · {obraNome(l.obraId)}</div></div>
+                    <span style={{fontWeight:700,color:C.red}}>-{fmtR(l.valor)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* COMPRAS */}
+          {paginaAtual==="lancamentos"&&(
+            <div>
+              <div style={{display:"flex",gap:8,marginBottom:14,flexWrap:"wrap"}}>
+                <input value={fcBusca} onChange={e=>setFcBusca(e.target.value)} placeholder="🔍 Buscar..." style={{...inp,maxWidth:180}}/>
+                <select value={fcObra} onChange={e=>setFcObra(e.target.value)} style={{...inp,width:"auto",minWidth:150}}><option value="">Todas obras</option>{obras.map(o=><option key={o.id} value={o.id}>{o.nome||clienteNome(o.clienteId)}</option>)}</select>
+                <select value={fcCat} onChange={e=>setFcCat(e.target.value)} style={{...inp,width:"auto"}}><option value="">Todas cats.</option>{CATS_MAT.map(c=><option key={c}>{c}</option>)}</select>
+                <select value={fcPago} onChange={e=>setFcPago(e.target.value)} style={{...inp,width:"auto"}}><option value="">Todos</option><option value="pago">✅ Pago</option><option value="aberto">⏳ Aberto</option></select>
+              </div>
+              <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:10}}>
+                <Tbl cols={["Data","Descrição","Obra","Cat.","Total","Pago","NF","Ações"]} empty="Nenhuma compra."
+                  rows={comprasFilt.map(c=>[
+                    <span style={{fontSize:12,color:C.text2,whiteSpace:"nowrap"}}>{fmtD(c.data)}</span>,
+                    <b style={{fontSize:12.5}}>{c.desc}</b>,
+                    <span style={{fontSize:11.5}}>{obraNome(c.obraId)}</span>,
+                    <span style={{fontSize:11,background:C.amberLt,color:C.amber,padding:"2px 8px",borderRadius:99,fontWeight:700}}>{c.cat}</span>,
+                    <span style={{fontWeight:700,color:C.amber}}>{fmtR(c.total)}</span>,
+                    <Badge label={c.pago?"✅ Pago":"⏳ Aberto"} cor={c.pago?"pago":"previsto"}/>,
+                    <span style={{fontSize:11.5,color:C.text3}}>{c.nf||"—"}</span>,
+                    <div style={{display:"flex",gap:4}}><Btn sm variant="ghost" onClick={()=>{setFCompra({...c});setEditId(c.id);setMCompra(true);}}>✏️</Btn><Btn sm variant="danger" onClick={()=>setMDel({tipo:"compra",id:c.id})}>🗑️</Btn></div>
+                  ])}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* CENTRO CUSTO */}
+          {paginaAtual==="centrocusto"&&(
+            <div>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:16}}>
+                <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,padding:"16px"}}>
+                  <div style={{fontWeight:700,fontSize:14,marginBottom:12}}>🏗️ Por Obra</div>
+                  {obras.map(o=>{const tot=compras.filter(c=>c.obraId===o.id).reduce((a,c)=>a+(+c.total||0),0);const pg=compras.filter(c=>c.obraId===o.id&&c.pago).reduce((a,c)=>a+(+c.total||0),0);if(!tot)return null;return(
+                    <div key={o.id} style={{marginBottom:12,paddingBottom:10,borderBottom:`1px solid ${C.surf}`}}>
+                      <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}><div style={{fontWeight:600,fontSize:13}}>{o.nome||clienteNome(o.clienteId)}</div><div style={{fontWeight:700,color:C.amber}}>{fmtR(tot)}</div></div>
+                      <Bar pct={tot?pg/tot*100:0} cor={C.green}/>
+                    </div>);})}
+                </div>
+                <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,padding:"16px"}}>
+                  <div style={{fontWeight:700,fontSize:14,marginBottom:12}}>📦 Por Categoria</div>
+                  {Object.entries(compras.reduce((acc,c)=>{acc[c.cat]=(acc[c.cat]||0)+(+c.total||0);return acc;},{})).sort((a,b)=>b[1]-a[1]).map(([cat,val])=>(
+                    <div key={cat} style={{marginBottom:10}}><div style={{display:"flex",justifyContent:"space-between",fontSize:12.5,marginBottom:3}}><span style={{fontWeight:600}}>{cat}</span><span style={{color:C.amber,fontWeight:700}}>{fmtR(val)}</span></div><Bar pct={compras.reduce((a,c)=>a+(+c.total||0),0)?val/compras.reduce((a,c)=>a+(+c.total||0),0)*100:0} cor={C.amber}/></div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* FORNECEDORES */}
+          {(paginaAtual==="fornecedores"||paginaAtual==="forn_comp")&&(
+            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(250px,1fr))",gap:14}}>
+              {fornecedores.map(f=>{const gasto=compras.filter(c=>c.fornId===f.id).reduce((a,c)=>a+(+c.total||0),0);return(
+                <div key={f.id} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,overflow:"hidden"}}>
+                  <div style={{background:`linear-gradient(135deg,${C.navy},${C.navy2})`,padding:"12px 14px",color:"#fff"}}><div style={{fontSize:13,fontWeight:700}}>{f.nome}</div><div style={{fontSize:11,color:"rgba(255,255,255,.5)"}}>{f.cat}</div></div>
+                  <div style={{padding:"12px 14px"}}>
+                    {[["👤",f.contato],["📱",f.tel],["📧",f.email]].map(([ic,v])=>v&&<div key={ic} style={{fontSize:12.5,padding:"3px 0",borderBottom:`1px solid ${C.surf}`,display:"flex",gap:6}}><span>{ic}</span><span style={{color:C.text2}}>{v}</span></div>)}
+                    <div style={{marginTop:10,background:C.amberLt,borderRadius:7,padding:"7px 10px",display:"flex",justifyContent:"space-between"}}><span style={{fontSize:12,color:C.amber,fontWeight:600}}>💰 Total gasto</span><span style={{fontWeight:700,color:C.amber}}>{fmtR(gasto)}</span></div>
+                  </div>
+                  <div style={{padding:"8px 14px",borderTop:`1px solid ${C.border}`,display:"flex",gap:6,justifyContent:"flex-end"}}>
+                    <Btn sm variant="ghost" onClick={()=>{setFFornecedor({...f});setEditId(f.id);setMFornecedor(true);}}>✏️</Btn>
+                    <Btn sm variant="danger" onClick={()=>setMDel({tipo:"forn",id:f.id})}>🗑️</Btn>
+                  </div>
+                </div>);})}
+            </div>
+          )}
+
+          {/* CLIENTES */}
+          {paginaAtual==="clientes"&&(
+            <div>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(260px,1fr))",gap:14}}>
+                {clientes.map(cl=>{
+                  const qtdDocs=documentos.filter(d=>d.clienteId===cl.id).length;
+                  const qtdPastas=pastas.filter(p=>p.clienteId===cl.id).length;
+                  const qtdObras=obras.filter(o=>o.clienteId===cl.id).length;
+                  return(
+                    <div key={cl.id} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,overflow:"hidden",boxShadow:"0 2px 8px rgba(13,27,42,.07)"}}>
+                      <div style={{background:`linear-gradient(135deg,${C.navy},${C.navy2})`,padding:"14px 16px",color:"#fff"}}>
+                        <div style={{fontSize:14,fontWeight:700}}>{cl.nome}</div>
+                        <div style={{fontSize:11.5,color:"rgba(255,255,255,.5)",marginTop:2}}>{cl.cidade?`${cl.cidade}/${cl.uf}`:cl.email||cl.tel||""}</div>
+                      </div>
+                      <div style={{padding:"12px 16px"}}>
+                        {[["👤",cl.cpf],["📱",cl.tel],["📧",cl.email]].map(([ic,v])=>v&&<div key={ic} style={{fontSize:12.5,padding:"4px 0",borderBottom:`1px solid ${C.surf}`,display:"flex",gap:6}}><span>{ic}</span><span style={{color:C.text2}}>{v}</span></div>)}
+                        <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:6,marginTop:10}}>
+                          <div style={{background:C.blueLt,borderRadius:7,padding:"6px",textAlign:"center"}}><div style={{fontSize:9.5,color:C.blue}}>Obras</div><div style={{fontSize:14,fontWeight:700,color:C.blue}}>{qtdObras}</div></div>
+                          <div style={{background:C.purpleLt,borderRadius:7,padding:"6px",textAlign:"center"}}><div style={{fontSize:9.5,color:C.purple}}>Docs</div><div style={{fontSize:14,fontWeight:700,color:C.purple}}>{qtdDocs}</div></div>
+                          <div style={{background:C.amberLt,borderRadius:7,padding:"6px",textAlign:"center"}}><div style={{fontSize:9.5,color:C.amber}}>Pastas</div><div style={{fontSize:14,fontWeight:700,color:C.amber}}>{qtdPastas}</div></div>
+                        </div>
+                      </div>
+                      <div style={{padding:"10px 16px",borderTop:`1px solid ${C.border}`,display:"flex",gap:6}}>
+                        <Btn sm variant="ghost" full onClick={()=>{setMClDet(cl);setClienteDetAba("info");}}>👁 Ver</Btn>
+                        <Btn sm variant="ghost" onClick={()=>{setMClDet(cl);setClienteDetAba("documentos");}}>📂</Btn>
+                        <Btn sm variant="ghost" onClick={()=>{setFCliente({...cl});setEditId(cl.id);setMCliente(true);}}>✏️</Btn>
+                        <Btn sm variant="danger" onClick={()=>setMDel({tipo:"cliente",id:cl.id})}>🗑️</Btn>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* ═══ DOCUMENTOS (aba separada) ═══ */}
+          {paginaAtual==="documentos"&&(
+            <div>
+              <div style={{display:"flex",gap:10,marginBottom:16,alignItems:"center",flexWrap:"wrap"}}>
+                <div style={{fontWeight:700,fontSize:14}}>📂 Documentos por Cliente</div>
+                <div style={{display:"flex",gap:6,overflowX:"auto",flex:1}}>
+                  {clientes.map(cl=>{
+                    const qtd=documentos.filter(d=>d.clienteId===cl.id).length;
+                    return(
+                      <button key={cl.id} onClick={()=>setDocClienteSel(cl.id)}
+                        style={{flexShrink:0,padding:"7px 14px",borderRadius:20,border:`2px solid ${docClienteSel===cl.id?C.blue:C.border}`,background:docClienteSel===cl.id?C.blueLt:"#fff",color:docClienteSel===cl.id?C.blue:C.text2,fontWeight:docClienteSel===cl.id?700:400,fontSize:12.5,cursor:"pointer",whiteSpace:"nowrap"}}>
+                        {cl.nome} {qtd>0&&<span style={{background:C.purpleLt,color:C.purple,borderRadius:99,padding:"1px 7px",fontSize:11,fontWeight:700,marginLeft:4}}>{qtd}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {docClienteSel&&(
+                <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,padding:"18px"}}>
+                  <div style={{fontWeight:700,fontSize:14,marginBottom:14,display:"flex",alignItems:"center",gap:8}}>
+                    <span>📂</span> {clientes.find(c=>c.id===docClienteSel)?.nome}
+                    <span style={{fontSize:12,color:C.text3,fontWeight:400}}>— {documentos.filter(d=>d.clienteId===docClienteSel).length} documento{documentos.filter(d=>d.clienteId===docClienteSel).length!==1?"s":""}</span>
+                  </div>
+                  <GestaoDocumentos
+                    clienteId={docClienteSel}
+                    clienteNome={clientes.find(c=>c.id===docClienteSel)?.nome||""}
+                    pastas={pastas} setPastas={setPastas}
+                    documentos={documentos} setDocumentos={setDocumentos}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* FUNCIONÁRIOS */}
+          {paginaAtual==="funcionarios"&&(
+            <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:10}}>
+              <Tbl cols={["Nome","Cargo","Equipe","Telefone","Status","Ações"]} empty="Nenhum funcionário."
+                rows={funcionarios.map(f=>[
+                  <b>{f.nome}</b>,f.cargo,f.equipe,f.tel,
+                  <Badge label={f.status} cor={f.status==="Ativo"?"recebido":"cancelado"}/>,
+                  <div style={{display:"flex",gap:4}}><Btn sm variant="ghost" onClick={()=>{setFFuncionario({...f});setEditId(f.id);setMFuncionario(true);}}>✏️</Btn><Btn sm variant="danger" onClick={()=>setMDel({tipo:"func",id:f.id})}>🗑️</Btn></div>
+                ])}
+              />
+            </div>
+          )}
+
+        </div>
+      </div>
+
+      {/* ══ MODAL DETALHE CLIENTE COM DOCS ══ */}
+      <Modal open={!!mClDet} onClose={()=>setMClDet(null)} xl title={`👤 ${mClDet?.nome}`}
+        footer={<><Btn variant="secondary" onClick={()=>setMClDet(null)}>Fechar</Btn><Btn variant="ghost" onClick={()=>{setFCliente({...mClDet});setEditId(mClDet.id);setMCliente(true);setMClDet(null);}}>✏️ Editar</Btn></>}>
+        {mClDet&&(()=>{
+          const cl=mClDet;
+          const clObras=obras.filter(o=>o.clienteId===cl.id);
+          const ABAS_CL=[{id:"info",label:"👤 Informações"},{id:"documentos",label:"📂 Documentos"},{id:"obras",label:"🏗️ Obras"}];
+          return(
+            <div>
+              {/* Sub-abas */}
+              <div style={{display:"flex",gap:3,background:"#E8EDF4",borderRadius:10,padding:4,marginBottom:18}}>
+                {ABAS_CL.map(a=>(
+                  <button key={a.id} onClick={()=>setClienteDetAba(a.id)}
+                    style={{flex:1,padding:"8px",borderRadius:7,border:"none",fontSize:13,fontWeight:600,cursor:"pointer",background:clienteDetAba===a.id?C.card:"none",color:clienteDetAba===a.id?C.blue:C.text2,boxShadow:clienteDetAba===a.id?"0 1px 4px rgba(0,0,0,.1)":"none"}}>
+                    {a.label}
+                    {a.id==="documentos"&&<span style={{marginLeft:4,background:C.purpleLt,color:C.purple,borderRadius:99,padding:"1px 7px",fontSize:11,fontWeight:700}}>{documentos.filter(d=>d.clienteId===cl.id).length}</span>}
+                  </button>
+                ))}
+              </div>
+
+              {/* INFO */}
+              {clienteDetAba==="info"&&(
+                <G cols={2}>
+                  {[["CPF",cl.cpf],["Telefone",cl.tel],["E-mail",cl.email],["Cidade",cl.cidade?`${cl.cidade}/${cl.uf}`:"—"]].map(([l,v])=>(
+                    <div key={l} style={{background:C.surf,borderRadius:8,padding:"10px 12px"}}>
+                      <div style={{fontSize:10,color:C.text3}}>{l}</div>
+                      <div style={{fontSize:14,fontWeight:700,color:C.text}}>{v||"—"}</div>
+                    </div>
+                  ))}
+                  {cl.obs&&<div style={{gridColumn:"span 2",background:C.surf,borderRadius:8,padding:"10px 12px"}}><div style={{fontSize:10,color:C.text3,marginBottom:4}}>Observações</div><div style={{fontSize:13}}>{cl.obs}</div></div>}
+                </G>
+              )}
+
+              {/* DOCUMENTOS */}
+              {clienteDetAba==="documentos"&&(
+                <GestaoDocumentos
+                  clienteId={cl.id} clienteNome={cl.nome}
+                  pastas={pastas} setPastas={setPastas}
+                  documentos={documentos} setDocumentos={setDocumentos}
+                />
+              )}
+
+              {/* OBRAS */}
+              {clienteDetAba==="obras"&&(
+                <div>
+                  {clObras.length===0
+                    ?<div style={{textAlign:"center",color:C.text3,padding:32}}>Nenhuma obra para este cliente.</div>
+                    :clObras.map(o=>{
+                      const lib=o.vistorias?.filter(v=>v.recebido).reduce((a,v)=>a+(+v.valorLib||0),0)||0;
+                      return(
+                        <div key={o.id} style={{background:C.surf,borderRadius:10,padding:"14px",marginBottom:10}}>
+                          <div style={{display:"flex",justifyContent:"space-between",marginBottom:8}}>
+                            <div><div style={{fontWeight:700}}>{o.nome}</div><Badge label={o.status} cor={o.status}/></div>
+                            <div style={{textAlign:"right"}}><div style={{fontSize:11,color:C.text3}}>Valor venda</div><div style={{fontWeight:700,color:C.green}}>{fmtR(o.valorVenda)}</div></div>
+                          </div>
+                          <div style={{display:"flex",justifyContent:"space-between",fontSize:12,marginBottom:4}}><span style={{color:C.text2}}>Liberado Caixa</span><span style={{fontWeight:700,color:C.green}}>{fmtR(lib)}</span></div>
+                          <Bar pct={o.financCaixa?lib/o.financCaixa*100:0} cor={C.green}/>
+                        </div>
+                      );
+                    })
+                  }
+                </div>
+              )}
+            </div>
+          );
+        })()}
+      </Modal>
+
+      {/* ══ MODAIS FORMS ══ */}
+      {/* OBRA */}
+      <Modal open={mObra} onClose={()=>setMObra(false)} xl title={editId?"✏️ Editar Obra":"🏗️ Nova Obra"} footer={<><Btn variant="secondary" onClick={()=>setMObra(false)}>Cancelar</Btn><Btn onClick={salvarObra}>💾 Salvar</Btn></>}>
+        <G cols={3}>
+          <Sel label="Cliente *" span={2} options={clientes} value={fObra.clienteId||""} onChange={e=>setFObra(p=>({...p,clienteId:e.target.value}))} blank="Selecione o cliente"/>
+          <Sel label="Status" options={STATUS_OBRA} value={fObra.status||"Em andamento"} onChange={e=>setFObra(p=>({...p,status:e.target.value}))}/>
+          <Inp label="Nome da Obra" span={3} value={fObra.nome||""} onChange={e=>setFObra(p=>({...p,nome:e.target.value}))}/>
+          <Inp label="Endereço" span={2} value={fObra.endereco||""} onChange={e=>setFObra(p=>({...p,endereco:e.target.value}))}/>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 60px",gap:8}}><Inp label="Cidade" value={fObra.cidade||""} onChange={e=>setFObra(p=>({...p,cidade:e.target.value}))}/><Inp label="UF" value={fObra.uf||""} onChange={e=>setFObra(p=>({...p,uf:e.target.value}))}/></div>
+          <Inp label="Valor Venda *" type="number" value={fObra.valorVenda||""} onChange={e=>setFObra(p=>({...p,valorVenda:e.target.value}))}/>
+          <Inp label="Financ. Caixa" type="number" value={fObra.financCaixa||""} onChange={e=>setFObra(p=>({...p,financCaixa:e.target.value}))}/>
+          <Field label="Entrada"><div style={{...inp,background:C.greenLt,color:C.green,fontWeight:700}}>{fmtR((+fObra.valorVenda||0)-(+fObra.financCaixa||0))}</div></Field>
+          <Inp label="Lote" type="number" value={fObra.lote||""} onChange={e=>setFObra(p=>({...p,lote:e.target.value}))}/>
+          <Inp label="Início" type="date" value={fObra.dataInicio||""} onChange={e=>setFObra(p=>({...p,dataInicio:e.target.value}))}/>
+          <Inp label="Prev. Entrega" type="date" value={fObra.dataPrevFim||""} onChange={e=>setFObra(p=>({...p,dataPrevFim:e.target.value}))}/>
+          <Inp label="Nº Contrato" value={fObra.contratoNum||""} onChange={e=>setFObra(p=>({...p,contratoNum:e.target.value}))}/>
+          <Inp label="Banco" span={2} value={fObra.contratoBanco||""} onChange={e=>setFObra(p=>({...p,contratoBanco:e.target.value}))}/>
+        </G>
+        <SecTit icon="🏦">Vistorias</SecTit>
+        {(fObra.vistorias||[]).map(v=>(
+          <div key={v.id} style={{display:"grid",gridTemplateColumns:"2fr 55px 110px 120px auto auto",gap:8,marginBottom:8,alignItems:"flex-end"}}>
+            <Field label="Nome"><input style={inp} value={v.nome} onChange={e=>setFObra(p=>({...p,vistorias:p.vistorias.map(x=>x.id===v.id?{...x,nome:e.target.value}:x)}))}/></Field>
+            <Field label="%"><input style={inp} type="number" value={v.pct} onChange={e=>setFObra(p=>({...p,vistorias:p.vistorias.map(x=>x.id===v.id?{...x,pct:e.target.value}:x)}))}/></Field>
+            <Field label="Valor (R$)"><input style={inp} type="number" value={v.valorLib} onChange={e=>setFObra(p=>({...p,vistorias:p.vistorias.map(x=>x.id===v.id?{...x,valorLib:e.target.value}:x)}))}/></Field>
+            <Field label="Data"><input style={inp} type="date" value={v.dataLib} onChange={e=>setFObra(p=>({...p,vistorias:p.vistorias.map(x=>x.id===v.id?{...x,dataLib:e.target.value}:x)}))}/></Field>
+            <Field label="Rec."><label style={{display:"flex",alignItems:"center",gap:4,cursor:"pointer",marginTop:4}}><input type="checkbox" checked={v.recebido} onChange={e=>setFObra(p=>({...p,vistorias:p.vistorias.map(x=>x.id===v.id?{...x,recebido:e.target.checked}:x)}))}/>{v.recebido?"✅":"⏳"}</label></Field>
+            <div style={{display:"flex",alignItems:"flex-end"}}><button onClick={()=>setFObra(p=>({...p,vistorias:p.vistorias.filter(x=>x.id!==v.id)}))} style={{background:C.redLt,border:"none",borderRadius:7,padding:"8px 10px",cursor:"pointer",color:C.red,fontWeight:700}}>✕</button></div>
+          </div>
+        ))}
+        <Btn variant="ghost" sm onClick={()=>setFObra(p=>({...p,vistorias:[...(p.vistorias||[]),{id:uid(),nome:"",pct:"",valorLib:"",dataLib:"",recebido:false}]}))}>+ Vistoria</Btn>
+      </Modal>
+
+      {/* COMPRA */}
+      <Modal open={mCompra} onClose={()=>setMCompra(false)} wide title={editId?"✏️ Editar Compra":"🛒 Nova Compra"} footer={<><Btn variant="secondary" onClick={()=>setMCompra(false)}>Cancelar</Btn><Btn onClick={salvarCompra}>💾 Salvar</Btn></>}>
+        <G cols={2}>
+          <Sel label="Obra *" options={obras.map(o=>({id:o.id,nome:o.nome||clienteNome(o.clienteId)}))} value={fCompra.obraId||""} onChange={e=>setFCompra(p=>({...p,obraId:e.target.value}))} blank="Selecione"/>
+          <Sel label="Categoria *" options={CATS_MAT} value={fCompra.cat||CATS_MAT[0]} onChange={e=>setFCompra(p=>({...p,cat:e.target.value}))}/>
+          <Inp label="Descrição *" span={2} value={fCompra.desc||""} onChange={e=>setFCompra(p=>({...p,desc:e.target.value}))}/>
+          <Inp label="Qtd" type="number" value={fCompra.qtd||""} onChange={e=>{const q=e.target.value;setFCompra(p=>({...p,qtd:q,total:q&&p.vunit?(+q*(+p.vunit)).toFixed(2):p.total}));}}/>
+          <Inp label="Valor Unit." type="number" value={fCompra.vunit||""} onChange={e=>{const v=e.target.value;setFCompra(p=>({...p,vunit:v,total:v&&p.qtd?(+v*(+p.qtd)).toFixed(2):p.total}));}}/>
+          <Inp label="Total (R$) *" type="number" value={fCompra.total||""} onChange={e=>setFCompra(p=>({...p,total:e.target.value}))}/>
+          <Inp label="Nota Fiscal" value={fCompra.nf||""} onChange={e=>setFCompra(p=>({...p,nf:e.target.value}))}/>
+          <Inp label="Data *" type="date" value={fCompra.data||hoje()} onChange={e=>setFCompra(p=>({...p,data:e.target.value}))}/>
+          <Sel label="Forma Pgto" options={FORMAS_PAG} value={fCompra.forma||"PIX"} onChange={e=>setFCompra(p=>({...p,forma:e.target.value}))}/>
+          <Field label="Pagamento" span={2}><div style={{display:"flex",gap:8}}>{["Pago","Em aberto"].map(s=><label key={s} onClick={()=>setFCompra(p=>({...p,pago:s==="Pago"}))} style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:6,padding:9,borderRadius:8,cursor:"pointer",border:`2px solid ${fCompra.pago===(s==="Pago")?(s==="Pago"?C.green:C.amber):C.border}`,background:fCompra.pago===(s==="Pago")?(s==="Pago"?C.greenLt:C.amberLt):"#fff",fontWeight:700,color:fCompra.pago===(s==="Pago")?(s==="Pago"?C.green:C.amber):C.text2}}>{s==="Pago"?"✅ Pago":"⏳ Aberto"}</label>)}</div></Field>
+        </G>
+      </Modal>
+
+      {/* LANÇAMENTO */}
+      <Modal open={mLanc} onClose={()=>setMLanc(false)} title={editId?"✏️ Editar":fLanc.tipo==="receita"?"⬆️ Nova Receita":"⬇️ Nova Despesa"} footer={<><Btn variant="secondary" onClick={()=>setMLanc(false)}>Cancelar</Btn><Btn onClick={salvarLanc}>💾 Salvar</Btn></>}>
+        <G cols={2}>
+          <Field label="Tipo" span={2}><div style={{display:"flex",gap:8}}>{["receita","despesa"].map(t=><label key={t} onClick={()=>setFLanc(p=>({...p,tipo:t,cat:t==="receita"?CATS_REC[0]:CATS_DES[0]}))} style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:8,padding:10,borderRadius:8,cursor:"pointer",border:`2px solid ${fLanc.tipo===t?(t==="receita"?C.green:C.red):C.border}`,background:fLanc.tipo===t?(t==="receita"?C.greenLt:C.redLt):"#fff",fontWeight:700,color:fLanc.tipo===t?(t==="receita"?C.green:C.red):C.text2}}>{t==="receita"?"⬆️ Receita":"⬇️ Despesa"}</label>)}</div></Field>
+          <Inp label="Data *" type="date" value={fLanc.data||hoje()} onChange={e=>setFLanc(p=>({...p,data:e.target.value}))}/>
+          <Inp label="Valor (R$) *" type="number" value={fLanc.valor||""} onChange={e=>setFLanc(p=>({...p,valor:e.target.value}))}/>
+          <Sel label="Categoria" options={fLanc.tipo==="receita"?CATS_REC:CATS_DES} value={fLanc.cat||(fLanc.tipo==="receita"?CATS_REC[0]:CATS_DES[0])} onChange={e=>setFLanc(p=>({...p,cat:e.target.value}))}/>
+          <Sel label="Status" options={["recebido","pago","previsto","cancelado"]} value={fLanc.status||"previsto"} onChange={e=>setFLanc(p=>({...p,status:e.target.value}))}/>
+          <Inp label="Descrição *" span={2} value={fLanc.desc||""} onChange={e=>setFLanc(p=>({...p,desc:e.target.value}))}/>
+          <Sel label="Vincular à Obra" span={2} options={obras.map(o=>({id:o.id,nome:o.nome||clienteNome(o.clienteId)}))} value={fLanc.obraId||""} onChange={e=>setFLanc(p=>({...p,obraId:e.target.value}))} blank="— Geral —"/>
+        </G>
+      </Modal>
+
+      {/* ETAPA */}
+      <Modal open={mEtapa} onClose={()=>setMEtapa(false)} wide title={editId?"✏️ Editar Etapa":"➕ Nova Etapa"} footer={<><Btn variant="secondary" onClick={()=>setMEtapa(false)}>Cancelar</Btn><Btn onClick={salvarEtapa}>💾 Salvar</Btn></>}>
+        <G cols={2}>
+          <Sel label="Obra *" span={2} options={obras.map(o=>({id:o.id,nome:o.nome||clienteNome(o.clienteId)}))} value={fEtapa.obraId||""} onChange={e=>setFEtapa(p=>({...p,obraId:e.target.value}))} blank="Selecione"/>
+          <Inp label="Nome *" span={2} value={fEtapa.nome||""} onChange={e=>setFEtapa(p=>({...p,nome:e.target.value}))}/>
+          <Sel label="Responsável" options={funcionarios} value={fEtapa.resp||""} onChange={e=>setFEtapa(p=>({...p,resp:e.target.value}))} blank="— Sem resp. —"/>
+          <Sel label="Status" options={STATUS_ETAPA} value={fEtapa.status||"Não iniciada"} onChange={e=>setFEtapa(p=>({...p,status:e.target.value}))}/>
+          <Inp label="% Avanço" type="number" value={fEtapa.pctReal||0} onChange={e=>setFEtapa(p=>({...p,pctReal:e.target.value}))}/>
+          <Inp label="Prev. Início" type="date" value={fEtapa.dtPrevIni||""} onChange={e=>setFEtapa(p=>({...p,dtPrevIni:e.target.value}))}/>
+          <Inp label="Prev. Fim" type="date" value={fEtapa.dtPrevFim||""} onChange={e=>setFEtapa(p=>({...p,dtPrevFim:e.target.value}))}/>
+          <Inp label="Real Início" type="date" value={fEtapa.dtRealIni||""} onChange={e=>setFEtapa(p=>({...p,dtRealIni:e.target.value}))}/>
+          <Inp label="Real Fim" type="date" value={fEtapa.dtRealFim||""} onChange={e=>setFEtapa(p=>({...p,dtRealFim:e.target.value}))}/>
+        </G>
+      </Modal>
+
+      {/* CLIENTE */}
+      <Modal open={mCliente} onClose={()=>setMCliente(false)} title={editId?"✏️ Editar Cliente":"👤 Novo Cliente"} footer={<><Btn variant="secondary" onClick={()=>setMCliente(false)}>Cancelar</Btn><Btn onClick={salvarCliente}>💾 Salvar</Btn></>}>
+        <G cols={2}>
+          <Inp label="Nome *" span={2} value={fCliente.nome||""} onChange={e=>setFCliente(p=>({...p,nome:e.target.value}))}/>
+          <Inp label="CPF" value={fCliente.cpf||""} onChange={e=>setFCliente(p=>({...p,cpf:e.target.value}))}/>
+          <Inp label="Telefone" value={fCliente.tel||""} onChange={e=>setFCliente(p=>({...p,tel:e.target.value}))}/>
+          <Inp label="E-mail" span={2} type="email" value={fCliente.email||""} onChange={e=>setFCliente(p=>({...p,email:e.target.value}))}/>
+          <Inp label="Cidade" value={fCliente.cidade||""} onChange={e=>setFCliente(p=>({...p,cidade:e.target.value}))}/>
+          <Inp label="UF" value={fCliente.uf||""} onChange={e=>setFCliente(p=>({...p,uf:e.target.value}))}/>
+          <Textarea label="Observações" span={2} value={fCliente.obs||""} onChange={e=>setFCliente(p=>({...p,obs:e.target.value}))}/>
+        </G>
+      </Modal>
+
+      {/* FUNCIONÁRIO */}
+      <Modal open={mFuncionario} onClose={()=>setMFuncionario(false)} title={editId?"✏️ Editar":"👷 Novo Funcionário"} footer={<><Btn variant="secondary" onClick={()=>setMFuncionario(false)}>Cancelar</Btn><Btn onClick={salvarFuncionario}>💾 Salvar</Btn></>}>
+        <G cols={2}>
+          <Inp label="Nome *" span={2} value={fFuncionario.nome||""} onChange={e=>setFFuncionario(p=>({...p,nome:e.target.value}))}/>
+          <Inp label="Cargo" value={fFuncionario.cargo||""} onChange={e=>setFFuncionario(p=>({...p,cargo:e.target.value}))}/>
+          <Inp label="Equipe" value={fFuncionario.equipe||""} onChange={e=>setFFuncionario(p=>({...p,equipe:e.target.value}))}/>
+          <Inp label="Telefone" value={fFuncionario.tel||""} onChange={e=>setFFuncionario(p=>({...p,tel:e.target.value}))}/>
+          <Sel label="Status" options={["Ativo","Inativo","Férias"]} value={fFuncionario.status||"Ativo"} onChange={e=>setFFuncionario(p=>({...p,status:e.target.value}))}/>
+        </G>
+      </Modal>
+
+      {/* FORNECEDOR */}
+      <Modal open={mFornecedor} onClose={()=>setMFornecedor(false)} title={editId?"✏️ Editar":"🏭 Novo Fornecedor"} footer={<><Btn variant="secondary" onClick={()=>setMFornecedor(false)}>Cancelar</Btn><Btn onClick={salvarFornecedor}>💾 Salvar</Btn></>}>
+        <G cols={2}>
+          <Inp label="Nome *" span={2} value={fFornecedor.nome||""} onChange={e=>setFFornecedor(p=>({...p,nome:e.target.value}))}/>
+          <Inp label="Contato" value={fFornecedor.contato||""} onChange={e=>setFFornecedor(p=>({...p,contato:e.target.value}))}/>
+          <Inp label="CNPJ/CPF" value={fFornecedor.cnpj||""} onChange={e=>setFFornecedor(p=>({...p,cnpj:e.target.value}))}/>
+          <Inp label="Telefone" value={fFornecedor.tel||""} onChange={e=>setFFornecedor(p=>({...p,tel:e.target.value}))}/>
+          <Inp label="E-mail" type="email" value={fFornecedor.email||""} onChange={e=>setFFornecedor(p=>({...p,email:e.target.value}))}/>
+          <Sel label="Categoria" options={CATS_MAT} value={fFornecedor.cat||CATS_MAT[0]} onChange={e=>setFFornecedor(p=>({...p,cat:e.target.value}))}/>
+          <Inp label="Cidade" value={fFornecedor.cidade||""} onChange={e=>setFFornecedor(p=>({...p,cidade:e.target.value}))}/>
+          <Inp label="UF" value={fFornecedor.uf||""} onChange={e=>setFFornecedor(p=>({...p,uf:e.target.value}))}/>
+        </G>
+      </Modal>
+
+      {/* DETALHE OBRA */}
+      <Modal open={!!mObDet} onClose={()=>setMObDet(null)} xl title={`🏗️ ${mObDet?.nome||clienteNome(mObDet?.clienteId)}`}
+        footer={<><Btn variant="secondary" onClick={()=>setMObDet(null)}>Fechar</Btn><Btn variant="ghost" onClick={()=>{abrirObra(mObDet);setMObDet(null);}}>✏️ Editar</Btn></>}>
+        {mObDet&&(()=>{
+          const o=obras.find(x=>x.id===mObDet.id)||mObDet;
+          const [notaT,setNotaT]=useState("");
+          return(
+            <div>
+              <G cols={4}>
+                {[["Valor Venda",fmtR(o.valorVenda),C.text],["Financ. Caixa",fmtR(o.financCaixa),C.blue],["Lote",fmtR(o.lote),C.amber],["Status",o.status,C.blue]].map(([l,v,c])=>(
+                  <div key={l} style={{background:C.surf,borderRadius:8,padding:"10px 12px"}}><div style={{fontSize:10,color:C.text3}}>{l}</div><div style={{fontSize:14,fontWeight:700,color:c}}>{v}</div></div>
+                ))}
+              </G>
+              <SecTit icon="🏗️" mt={14}>Vistorias</SecTit>
+              {(o.vistorias||[]).map(v=>(
+                <div key={v.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"7px 0",borderBottom:`1px solid ${C.surf}`,fontSize:12.5}}>
+                  <div style={{display:"flex",gap:6,alignItems:"center"}}><span>{v.recebido?"✅":"⏳"}</span><div><div style={{fontWeight:600}}>{v.nome} ({v.pct}%)</div><div style={{fontSize:10.5,color:C.text3}}>{fmtD(v.dataLib)}</div></div></div>
+                  <span style={{fontWeight:700,color:v.recebido?C.green:C.amber}}>{fmtR(v.valorLib)}</span>
+                </div>
+              ))}
+              <SecTit icon="📝">Anotações</SecTit>
+              {(o.notas||[]).map(n=><div key={n.id} style={{background:C.surf,borderRadius:8,padding:"10px",marginBottom:8,fontSize:12.5}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}><span style={{fontWeight:700,color:C.blue}}>{n.autor}</span><span style={{color:C.text3}}>{fmtD(n.data)}</span></div><div>{n.texto}</div></div>)}
+              <div style={{display:"flex",gap:8,marginTop:8}}>
+                <input style={{...inp,flex:1}} value={notaT} onChange={e=>setNotaT(e.target.value)} placeholder="Nova anotação..."/>
+                <Btn variant="ghost" onClick={async()=>{if(!notaT.trim())return;const nova={id:uid(),data:hoje(),autor:"Você",texto:notaT};await setObras(p=>p.map(ob=>ob.id===o.id?{...ob,notas:[...(ob.notas||[]),nova]}:ob));setMObDet(p=>p?{...p,notas:[...(p.notas||[]),nova]}:p);setNotaT("");showToast("Anotação salva!");}}>Salvar</Btn>
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
+
+      {/* DELETE */}
+      <Modal open={!!mDel} onClose={()=>setMDel(null)} title="🗑️ Confirmar Exclusão"
+        footer={<><Btn variant="secondary" onClick={()=>setMDel(null)}>Cancelar</Btn><Btn variant="danger" onClick={confirmarDelete}>Excluir</Btn></>}>
+        <p style={{fontSize:14,color:C.text2}}>Tem certeza? Esta ação não pode ser desfeita.</p>
+      </Modal>
+    </div>
+  );
+}

@@ -1,0 +1,32 @@
+# Repositório e metadados
+.git
+.gitignore
+**/.git
+
+# Dependências e builds (monorepo)
+**/node_modules
+**/dist
+**/.vite
+**/coverage
+
+# Segredos e ambiente local
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.idea
+.vscode
+*.swp
+*.swo
+
+# Overrides locais do Compose (não necessários no build)
+docker-compose.override.yml

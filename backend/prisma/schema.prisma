@@ -1,0 +1,304 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  name         String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  orgMemberships OrgMember[]
+}
+
+model Org {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members OrgMember[]
+
+  clientes     Cliente[]
+  obras        Obra[]
+  fornecedores Fornecedor[]
+  funcionarios Funcionario[]
+  compras      Compra[]
+  lancamentos  Lancamento[]
+  pastas       PastaCliente[]
+  documentos   DocumentoCliente[]
+  etapas       EtapaCronograma[]
+}
+
+model OrgMember {
+  id        String   @id @default(uuid())
+  orgId     String
+  userId    String
+  role      String   @default("admin")
+  createdAt DateTime @default(now())
+
+  org  Org  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, userId])
+  @@index([userId])
+}
+
+model Cliente {
+  id        String   @id @default(uuid())
+  orgId     String
+  nome      String
+  cpf       String?
+  tel       String?
+  email     String?
+  cidade    String?
+  uf        String?
+  obs       String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org   Org   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  obras Obra[]
+  pastas     PastaCliente[]
+  documentos DocumentoCliente[]
+
+  @@index([orgId, nome])
+}
+
+model Obra {
+  id             String   @id @default(uuid())
+  orgId          String
+  clienteId      String
+  nome           String?
+  endereco       String?
+  cidade         String?
+  uf             String?
+  valorVenda     Decimal? @db.Decimal(14, 2)
+  financCaixa    Decimal? @db.Decimal(14, 2)
+  entrada        Decimal? @db.Decimal(14, 2)
+  lote           Decimal? @db.Decimal(14, 2)
+  contratoNum    String?
+  contratoBanco  String?
+  contratoAgente String?
+  contratoData   DateTime?
+  dataInicio     DateTime?
+  dataPrevFim    DateTime?
+  status         String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  org     Org     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  cliente Cliente @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+
+  formasEntrada ObraFormaEntrada[]
+  vistorias     Vistoria[]
+  notas         NotaObra[]
+  etapasCron    EtapaCronograma[]
+  compras       Compra[]
+  lancamentos   Lancamento[]
+
+  @@index([orgId, status])
+  @@index([orgId, clienteId])
+}
+
+model ObraFormaEntrada {
+  id       String  @id @default(uuid())
+  obraId   String
+  tipo     String
+  valor    Decimal @db.Decimal(14, 2)
+  parcelas Int?
+
+  obra Obra @relation(fields: [obraId], references: [id], onDelete: Cascade)
+
+  @@index([obraId])
+}
+
+model Vistoria {
+  id       String   @id @default(uuid())
+  obraId   String
+  nome     String
+  pct      Decimal  @db.Decimal(6, 2)
+  valorLib Decimal  @db.Decimal(14, 2)
+  dataLib  DateTime
+  recebido Boolean  @default(false)
+
+  obra Obra @relation(fields: [obraId], references: [id], onDelete: Cascade)
+
+  @@index([obraId, dataLib])
+}
+
+model NotaObra {
+  id     String   @id @default(uuid())
+  obraId String
+  data   DateTime
+  autor  String
+  texto  String
+
+  obra Obra @relation(fields: [obraId], references: [id], onDelete: Cascade)
+
+  @@index([obraId, data])
+}
+
+model EtapaCronograma {
+  id        String   @id @default(uuid())
+  orgId     String
+  obraId    String
+  nome      String
+  resp      String
+  pctReal   Decimal  @db.Decimal(6, 2)
+  dtPrevIni DateTime
+  dtPrevFim DateTime
+  dtRealIni DateTime?
+  dtRealFim DateTime?
+  depId     String?
+  status    String
+  obs       String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org  Org  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  obra Obra @relation(fields: [obraId], references: [id], onDelete: Cascade)
+
+  compras Compra[]
+
+  @@index([orgId, obraId])
+  @@index([obraId, status])
+}
+
+model Fornecedor {
+  id        String   @id @default(uuid())
+  orgId     String
+  nome      String
+  contato   String?
+  tel       String?
+  email     String?
+  cnpj      String?
+  cat       String?
+  cidade    String?
+  uf        String?
+  obs       String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org    Org     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  compras Compra[]
+
+  @@index([orgId, nome])
+}
+
+model Funcionario {
+  id        String   @id @default(uuid())
+  orgId     String
+  nome      String
+  cargo     String?
+  tel       String?
+  equipe    String?
+  status    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org Org @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, nome])
+}
+
+model Compra {
+  id          String   @id @default(uuid())
+  orgId       String
+  data        DateTime
+  obraId      String
+  etapaCronId String?
+  fornId      String?
+  cat         String
+  desc        String
+  qtd         Decimal? @db.Decimal(14, 4)
+  und         String?
+  vunit       Decimal? @db.Decimal(14, 4)
+  total       Decimal  @db.Decimal(14, 2)
+  forma       String?
+  nf          String?
+  obs         String?
+  pago        Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  org   Org   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  obra  Obra  @relation(fields: [obraId], references: [id], onDelete: Restrict)
+  etapa EtapaCronograma? @relation(fields: [etapaCronId], references: [id], onDelete: SetNull)
+  fornecedor Fornecedor? @relation(fields: [fornId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, data])
+  @@index([obraId, data])
+  @@index([etapaCronId])
+  @@index([fornId])
+}
+
+model Lancamento {
+  id        String   @id @default(uuid())
+  orgId     String
+  data      DateTime
+  tipo      String
+  cat       String
+  desc      String
+  valor     Decimal  @db.Decimal(14, 2)
+  obraId    String
+  status    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org  Org  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  obra Obra @relation(fields: [obraId], references: [id], onDelete: Restrict)
+
+  @@index([orgId, data])
+  @@index([orgId, tipo, status])
+  @@index([obraId, data])
+}
+
+model PastaCliente {
+  id        String   @id @default(uuid())
+  orgId     String
+  clienteId String
+  nome      String
+  icone     String
+  cor       String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org     Org     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  cliente Cliente @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+
+  documentos DocumentoCliente[]
+
+  @@index([orgId, clienteId])
+  @@index([clienteId])
+}
+
+model DocumentoCliente {
+  id        String   @id @default(uuid())
+  orgId     String
+  clienteId String
+  pastaId   String
+  nome      String
+  tipo      String?
+  tamanho   Int?
+  data      DateTime
+  base64    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org     Org     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  cliente Cliente @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  pasta   PastaCliente @relation(fields: [pastaId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, clienteId, pastaId])
+  @@index([clienteId])
+  @@index([pastaId])
+}
+

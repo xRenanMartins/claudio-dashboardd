@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: constromax-api
+    env: node
+    rootDir: backend
+    plan: starter
+    buildCommand: npm ci && npm run db:generate && npm run build
+    startCommand: npx prisma migrate deploy && node dist/server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4000
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      # Configure these in Render Dashboard as "Secret"
+      - key: JWT_SECRET
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      # Put your Vercel domain(s) here, comma-separated:
+      - key: CORS_ORIGIN
+        sync: false
+

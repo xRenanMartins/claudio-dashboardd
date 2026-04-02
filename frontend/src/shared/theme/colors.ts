@@ -1,0 +1,26 @@
+export const colors = {
+  navy: "#0D1B2A",
+  navy2: "#1B2E45",
+  blue: "#1565C0",
+  blueLt: "#E3F2FD",
+  green: "#2E7D32",
+  greenLt: "#E8F5E9",
+  amber: "#E65100",
+  amberLt: "#FFF3E0",
+  red: "#C62828",
+  redLt: "#FFEBEE",
+  purple: "#6A1B9A",
+  purpleLt: "#F3E5F5",
+  teal: "#00838F",
+  tealLt: "#E0F7FA",
+  gray: "#546E7A",
+  grayLt: "#ECEFF1",
+  surf: "#F0F4F8",
+  border: "#DDE3EE",
+  card: "#fff",
+  text: "#1A2E45",
+  text2: "#546E7A",
+  text3: "#90A4AE",
+} as const;
+
+export type ThemeColors = typeof colors;
